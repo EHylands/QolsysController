@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.13.4-beta.1 (2026-12-03)
+
+### 🐛 Bug Fixes
+
+- Don't stop the controller on reconnect during an activre alarm or on unknown partition values
+  ([`ee88118`](https://github.com/EHylands/QolsysController/commit/ee881180dca8d1102f64461f8c6e0a9eeee5b92c))
+
+
 ## v1.13.3 (2026-11-17)
 
 ### 🐛 Bug Fixes
