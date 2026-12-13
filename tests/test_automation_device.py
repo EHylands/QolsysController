@@ -27,7 +27,9 @@ from qolsys_controller.automation_zigbee.service_status import StatusServiceZigb
 from qolsys_controller.automation_zwave.device import QolsysAutomationDeviceZwave
 from qolsys_controller.automation_zwave.service_battery import BatteryServiceZwave
 from qolsys_controller.automation_zwave.service_central_scene import CentralSceneServiceZwave
+from qolsys_controller.automation_zwave.service_cover import CoverServiceZwave
 from qolsys_controller.automation_zwave.service_light import LightServiceZwave
+from qolsys_controller.automation_zwave.service_outlet import OutletServiceZwave
 from qolsys_controller.automation_zwave.service_status import StatusServiceZwave
 from qolsys_controller.automation_zwave.service_thermostat import ThermostatServiceZwave
 from qolsys_controller.enum_qolsys import AutomationDeviceProtocol, QolsysHvacAction, QolsysNotification
@@ -229,6 +231,186 @@ class TestZwaveDevice:
         device = self._make(zwave={"node_id": "8", "command_class_list": f"[{token},not-a-number]"})
         # Valid tokens parse; garbage tokens are skipped rather than raising.
         assert ZwaveCommandClass.SwitchBinary in device.command_class_list
+
+    def test_specific_device_type_name(self) -> None:
+        device = self._make(
+            zwave={"node_id": "8", "generic_device_type": "17", "specific_device_type": "6"},
+            dev={"virtual_node_id": "8"},
+        )
+        assert device.specific_device_type_name == "Motor Control Class B"
+
+    def test_specific_device_type_name_not_listed(self) -> None:
+        device = self._make(
+            zwave={"node_id": "8", "generic_device_type": "17", "specific_device_type": "99"},
+            dev={"virtual_node_id": "8"},
+        )
+        assert device.specific_device_type_name == "Unknown (0x63)"
+
+    def test_specific_device_type_name_unknown_generic(self) -> None:
+        device = self._make(zwave={"node_id": "8", "specific_device_type": "6"}, dev={"virtual_node_id": "8"})
+        assert device.specific_device_type_name == "Unknown (0x06)"
+
+    def test_light_converted_to_cover_on_endpoint_without_other_services(self) -> None:
+        # Regression: deleting an endpoint's only service removed its key from _services
+        # mid-iteration and raised "dictionary keys changed during iteration".
+        multilevel = int(ZwaveCommandClass.SwitchMultilevel)
+        device = self._make(
+            zwave={
+                "node_id": "8",
+                "generic_device_type": "17",
+                "specific_device_type": "6",
+                "command_class_list": f"[{multilevel}]",
+                "multi_channel_details": json.dumps({"1": [multilevel], "2": [multilevel]}),
+            },
+            dev={"virtual_node_id": "8", "end_point": "0"},
+        )
+        for endpoint in (1, 2):
+            assert device.service_get(LightServiceZwave, endpoint) is None
+            assert isinstance(device.service_get(CoverServiceZwave, endpoint), CoverServiceZwave)
+
+    def test_dimmer_not_converted_to_cover(self) -> None:
+        # Only Motor Control specific types (0x05-0x07) are covers; a Multilevel Power Switch stays a light.
+        multilevel = int(ZwaveCommandClass.SwitchMultilevel)
+        device = self._make(
+            zwave={
+                "node_id": "8",
+                "generic_device_type": "17",
+                "specific_device_type": "1",
+                "command_class_list": f"[{multilevel}]",
+                "multi_channel_details": json.dumps({"1": [multilevel]}),
+            },
+            dev={"virtual_node_id": "8", "end_point": "0"},
+        )
+        assert isinstance(device.service_get(LightServiceZwave, 1), LightServiceZwave)
+        assert device.service_get(CoverServiceZwave, 1) is None
+
+    def test_motor_control_specific_type_needs_multilevel_generic_type(self) -> None:
+        # Specific type 0x06 under Binary Switch (0x10) is "Valve Open/Close", not a motor.
+        multilevel = int(ZwaveCommandClass.SwitchMultilevel)
+        device = self._make(
+            zwave={
+                "node_id": "8",
+                "generic_device_type": "16",
+                "specific_device_type": "6",
+                "command_class_list": f"[{multilevel}]",
+                "multi_channel_details": json.dumps({"1": [multilevel]}),
+            },
+            dev={"virtual_node_id": "8", "end_point": "0"},
+        )
+        assert isinstance(device.service_get(LightServiceZwave, 1), LightServiceZwave)
+        assert device.service_get(CoverServiceZwave, 1) is None
+
+    def _make_shutter(self) -> QolsysAutomationDeviceZwave:
+        multilevel = int(ZwaveCommandClass.SwitchMultilevel)
+        return self._make(
+            zwave={
+                "node_id": "8",
+                "generic_device_type": "17",
+                "specific_device_type": "6",
+                "command_class_list": f"[{multilevel}]",
+                "multi_channel_details": json.dumps({"1": [multilevel]}),
+            },
+            dev={"virtual_node_id": "8", "end_point": "0"},
+        )
+
+    def test_multi_channel_update_keeps_converted_cover(self) -> None:
+        # Regression: a later multi_channel_details update re-added a light (SwitchMultilevel) and
+        # an outlet (SwitchBinary) on an endpoint that had already been converted to a cover.
+        device = self._make_shutter()
+        multilevel = int(ZwaveCommandClass.SwitchMultilevel)
+        binary = int(ZwaveCommandClass.SwitchBinary)
+        device.update_zwave_device({"multi_channel_details": json.dumps({"1": [multilevel, binary]})})
+        assert isinstance(device.service_get(CoverServiceZwave, 1), CoverServiceZwave)
+        assert device.service_get(LightServiceZwave, 1) is None
+        assert device.service_get(OutletServiceZwave, 1) is None
+
+    def test_switch_multilevel_report_updates_cover(self) -> None:
+        device = self._make_shutter()
+        device.update_raw(bytes([0x26, 0x03, 0x32]), endpoint=1)
+        cover = device.service_get(CoverServiceZwave, 1)
+        assert cover is not None
+        assert cover.current_position == 0x32
+        assert cover.is_closed is False
+
+        device.update_raw(bytes([0x26, 0x03, 0x00]), endpoint=1)
+        assert cover.current_position == 0
+        assert cover.is_closed is True
+
+    async def test_zwave_report_polls_multilevel_cover_level(self) -> None:
+        device = self._make_shutter()
+        zwave = device.controller.commands.zwave
+        zwave.switch_multilevel_get = AsyncMock()
+        zwave.barrier_operator_get = AsyncMock()
+        await device.zwave_report()
+        zwave.switch_multilevel_get.assert_awaited_once_with("8", "1")
+        zwave.barrier_operator_get.assert_not_awaited()
+
+    async def test_zwave_report_polls_garage_door_barrier_only(self) -> None:
+        device = self._make(
+            zwave={"node_id": "8", "command_class_list": f"[{int(ZwaveCommandClass.BarrierOperator)}]"},
+            dev={"virtual_node_id": "8", "end_point": "0", "device_type": "Garage Door", "protocol": "Z-Wave"},
+        )
+        zwave = device.controller.commands.zwave
+        zwave.switch_multilevel_get = AsyncMock()
+        zwave.barrier_operator_get = AsyncMock()
+        await device.zwave_report()
+        zwave.barrier_operator_get.assert_awaited_once_with("8", "0")
+        zwave.switch_multilevel_get.assert_not_awaited()
+
+    def test_panel_update_does_not_overwrite_single_endpoint_cover_state(self) -> None:
+        # Regression: the panel reports the shutter as a light ("Off"), and the base cover
+        # update compared that to "closed", flipping is_closed back to False after a level-0 report.
+        device = self._make(
+            zwave={
+                "node_id": "8",
+                "generic_device_type": "17",
+                "specific_device_type": "6",
+                "command_class_list": f"[{int(ZwaveCommandClass.SwitchMultilevel)}]",
+            },
+            dev={
+                "virtual_node_id": "8",
+                "end_point": "0",
+                "device_type": "Light",
+                "protocol": "Z-Wave",
+                "status": "Off",
+            },
+        )
+        cover = device.service_get(CoverServiceZwave, 0)
+        assert cover is not None
+
+        device.update_raw(bytes.fromhex("2603000000"), endpoint=0)
+        device.update_automation_device({"virtual_node_id": "8", "status": "Off"})
+        assert cover.current_position == 0
+        assert cover.is_closed is True
+
+    def test_single_endpoint_cover_reads_panel_state_at_creation(self) -> None:
+        device = self._make(
+            zwave={
+                "node_id": "8",
+                "generic_device_type": "17",
+                "specific_device_type": "6",
+                "command_class_list": f"[{int(ZwaveCommandClass.SwitchMultilevel)}]",
+            },
+            dev={
+                "virtual_node_id": "8",
+                "end_point": "0",
+                "device_type": "Light",
+                "protocol": "Z-Wave",
+                "status": "On",
+                "extras": json.dumps({"LEVEL": "60"}),
+            },
+        )
+        cover = device.service_get(CoverServiceZwave, 0)
+        assert cover is not None
+        assert cover.current_position == 60
+        assert cover.is_closed is False
+
+    def test_basic_report_ignored_by_cover(self) -> None:
+        device = self._make_shutter()
+        device.update_raw(bytes([0x20, 0x03, 0x14]), endpoint=1)
+        cover = device.service_get(CoverServiceZwave, 1)
+        assert cover is not None
+        assert cover.current_position is None
 
 
 class TestCentralScene:

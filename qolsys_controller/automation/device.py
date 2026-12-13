@@ -185,6 +185,13 @@ class QolsysAutomationDevice(QolsysObservable, ABC):
             type(service),
         )
 
+    def service_delete(self, service: AutomationService) -> None:
+        services_list = self._services.get(service.endpoint, [])
+        if service in services_list:
+            services_list.remove(service)
+            if not services_list:
+                del self._services[service.endpoint]
+
     def service_add_valve_service(self, endpoint: int = 0) -> None:
         valve_service: AutomationService | None = None
 
