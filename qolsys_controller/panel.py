@@ -467,7 +467,16 @@ class QolsysPanel:
                                     if partition is not None:
                                         match name:
                                             case "SYSTEM_STATUS":
-                                                partition.system_status = PartitionSystemStatus(new_value)
+                                                try:
+                                                    partition.system_status = PartitionSystemStatus(new_value)
+                                                except ValueError:
+                                                    LOGGER.error(
+                                                        "Partition%s (%s) - unknown SYSTEM_STATUS: %s",
+                                                        partition.id,
+                                                        partition.name,
+                                                        new_value,
+                                                    )
+                                                    partition.system_status = PartitionSystemStatus.UNKNOWN
                                             case "SYSTEM_STATUS_CHANGED_TIME":
                                                 partition.system_status_changed_time = new_value
                                             case "EXIT_SOUNDS":
@@ -495,7 +504,16 @@ class QolsysPanel:
                                     if partition is not None:
                                         match name:
                                             case "ALARM_STATE":
-                                                partition.alarm_state = PartitionAlarmState(new_value)
+                                                try:
+                                                    partition.alarm_state = PartitionAlarmState(new_value)
+                                                except ValueError:
+                                                    LOGGER.error(
+                                                        "Partition%s (%s) - unknown ALARM_STATE: %s",
+                                                        partition.id,
+                                                        partition.name,
+                                                        new_value,
+                                                    )
+                                                    partition.alarm_state = PartitionAlarmState.UNKNOWN
                                             case "QUICK_EXIT_STATE":
                                                 delay = 0
                                                 start_time = 0
@@ -752,7 +770,16 @@ class QolsysPanel:
                                     if partition is not None:
                                         match name:
                                             case "ALARM_STATE":
-                                                partition.alarm_state = PartitionAlarmState(new_value)
+                                                try:
+                                                    partition.alarm_state = PartitionAlarmState(new_value)
+                                                except ValueError:
+                                                    LOGGER.error(
+                                                        "Partition%s (%s) - unknown ALARM_STATE: %s",
+                                                        partition.id,
+                                                        partition.name,
+                                                        new_value,
+                                                    )
+                                                    partition.alarm_state = PartitionAlarmState.UNKNOWN
 
                             # Inser Partition Content Provider
                             case self.db.table_partition.uri:
@@ -771,7 +798,16 @@ class QolsysPanel:
                                     if partition is not None:
                                         match name:
                                             case "SYSTEM_STATUS":
-                                                partition.system_status = PartitionSystemStatus(new_value)
+                                                try:
+                                                    partition.system_status = PartitionSystemStatus(new_value)
+                                                except ValueError:
+                                                    LOGGER.error(
+                                                        "Partition%s (%s) - unknown SYSTEM_STATUS: %s",
+                                                        partition.id,
+                                                        partition.name,
+                                                        new_value,
+                                                    )
+                                                    partition.system_status = PartitionSystemStatus.UNKNOWN
                                             case "SYSTEM_STATUS_CHANGED_TIME":
                                                 partition.system_status_changed_time = new_value
                                             case "EXIT_SOUNDS":
@@ -1078,11 +1114,25 @@ class QolsysPanel:
 
             alarm_type = []
             for alarm in self.db.get_alarm_type(partition_id):
-                alarm_type.append(PartitionAlarmType(alarm))
+                try:
+                    alarm_type.append(PartitionAlarmType(alarm))
+                except ValueError:
+                    LOGGER.error("PLEASE REPORT: Unknown alarm type: %s", alarm)
+                    alarm_type.append(PartitionAlarmType.EMPTY)
 
-            alarm_state = PartitionAlarmState(self.db.get_state_partition("ALARM_STATE", partition_id) or "UNKNOWN")
+            alarm_state_raw = self.db.get_state_partition("ALARM_STATE", partition_id) or "UNKNOWN"
+            try:
+                alarm_state = PartitionAlarmState(alarm_state_raw)
+            except ValueError:
+                LOGGER.error("Partition%s - unknown ALARM_STATE: %s", partition_id, alarm_state_raw)
+                alarm_state = PartitionAlarmState.UNKNOWN
 
-            quick_exit_state = PartitionQuickExitState(self.db.get_state_partition("QUICK_EXIT_STATE", partition_id) or "None")
+            quick_exit_state_raw = self.db.get_state_partition("QUICK_EXIT_STATE", partition_id) or "None"
+            try:
+                quick_exit_state = PartitionQuickExitState(quick_exit_state_raw)
+            except ValueError:
+                LOGGER.error("Partition%s - unknown QUICK_EXIT_STATE: %s", partition_id, quick_exit_state_raw)
+                quick_exit_state = PartitionQuickExitState.UNKNOWN
 
             partition = QolsysPartition(
                 self._controller, partition_dict, settings_dict, alarm_state, alarm_type, quick_exit_state
