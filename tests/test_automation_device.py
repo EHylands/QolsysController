@@ -208,8 +208,13 @@ class TestZigbeeDevice:
 
 
 class TestZwaveDevice:
-    def _make(self, zwave: dict[str, str] | None = None, dev: dict[str, str] | None = None) -> QolsysAutomationDeviceZwave:
-        return QolsysAutomationDeviceZwave(MagicMock(), zwave or {"node_id": "8"}, dev or {})
+    def _make(
+        self,
+        zwave: dict[str, str] | None = None,
+        dev: dict[str, str] | None = None,
+        controller: MagicMock | None = None,
+    ) -> QolsysAutomationDeviceZwave:
+        return QolsysAutomationDeviceZwave(controller or MagicMock(), zwave or {"node_id": "8"}, dev or {})
 
     def test_empty_dev_dict_does_not_raise(self) -> None:
         # panel.py builds Z-Wave devices with an empty dev_dict (no end_point).
@@ -300,9 +305,10 @@ class TestZwaveDevice:
         assert isinstance(device.service_get(LightServiceZwave, 1), LightServiceZwave)
         assert device.service_get(CoverServiceZwave, 1) is None
 
-    def _make_shutter(self) -> QolsysAutomationDeviceZwave:
+    def _make_shutter(self, controller: MagicMock | None = None) -> QolsysAutomationDeviceZwave:
         multilevel = int(ZwaveCommandClass.SwitchMultilevel)
         return self._make(
+            controller=controller,
             zwave={
                 "node_id": "8",
                 "generic_device_type": "17",
@@ -337,22 +343,25 @@ class TestZwaveDevice:
         assert cover.is_closed is True
 
     async def test_zwave_report_polls_multilevel_cover_level(self) -> None:
-        device = self._make_shutter()
-        zwave = device.controller.commands.zwave
+        controller = MagicMock()
+        zwave = controller.commands.zwave
         zwave.switch_multilevel_get = AsyncMock()
         zwave.barrier_operator_get = AsyncMock()
+        device = self._make_shutter(controller)
         await device.zwave_report()
         zwave.switch_multilevel_get.assert_awaited_once_with("8", "1")
         zwave.barrier_operator_get.assert_not_awaited()
 
     async def test_zwave_report_polls_garage_door_barrier_only(self) -> None:
+        controller = MagicMock()
+        zwave = controller.commands.zwave
+        zwave.switch_multilevel_get = AsyncMock()
+        zwave.barrier_operator_get = AsyncMock()
         device = self._make(
             zwave={"node_id": "8", "command_class_list": f"[{int(ZwaveCommandClass.BarrierOperator)}]"},
             dev={"virtual_node_id": "8", "end_point": "0", "device_type": "Garage Door", "protocol": "Z-Wave"},
+            controller=controller,
         )
-        zwave = device.controller.commands.zwave
-        zwave.switch_multilevel_get = AsyncMock()
-        zwave.barrier_operator_get = AsyncMock()
         await device.zwave_report()
         zwave.barrier_operator_get.assert_awaited_once_with("8", "0")
         zwave.switch_multilevel_get.assert_not_awaited()
