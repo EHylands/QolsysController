@@ -1,6 +1,6 @@
 [project]
 name = "qolsys-controller"
-version = "1.13.4"
+version = "1.13.5-beta.1"
 authors = [
   { name="Eric Hylands", email="" },
 ]

@@ -2,6 +2,17 @@
 
 <!-- version list -->
 
+## v1.13.5-beta.1 (2026-12-13)
+
+### 🐛 Bug Fixes
+
+- Detect Z-Wave roller shutters as covers instead of lights
+  ([`dcddbae`](https://github.com/EHylands/QolsysController/commit/dcddbae53857c6ce4bfc470c23350fb9d06d6f66))
+
+- Detect Z-Wave roller shutters as covers instead of lights
+  ([`aa636f7`](https://github.com/EHylands/QolsysController/commit/aa636f7d210cbb2a1890a98fb94c620a54bc932b))
+
+
 ## v1.13.4 (2026-12-13)
 
 ### 🐛 Bug Fixes
