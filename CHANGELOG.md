@@ -2,6 +2,21 @@
 
 <!-- version list -->
 
+## v1.13.4 (2026-12-13)
+
+### 🐛 Bug Fixes
+
+- Don't stop the controller on reconnect during an activre alarm
+  ([#125](https://github.com/EHylands/QolsysController/pull/125),
+  [`f624482`](https://github.com/EHylands/QolsysController/commit/f62448260a730eb184454dd52dc3e5ea89497f86))
+
+### 🧹 Chores
+
+- **deps**: Update cryptography requirement from <=50.0.2,>=44.0.1 to >=44.0.1,<=51.0.0
+  ([#126](https://github.com/EHylands/QolsysController/pull/126),
+  [`0d1a5d2`](https://github.com/EHylands/QolsysController/commit/0d1a5d2f4172be544c461f857287220303dfc3f4))
+
+
 ## v1.13.3 (2026-11-17)
 
 ### 🐛 Bug Fixes
