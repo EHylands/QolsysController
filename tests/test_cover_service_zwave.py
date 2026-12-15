@@ -108,7 +108,7 @@ class TestCoverServiceZwave:
         device = make_zwave_device(
             command_classes=[ZwaveCommandClass.SwitchMultilevel], status=status, extras=extras, spec=True
         )
-        device.device_type = "Light"
+        device.device_type = "Shade"
         return CoverServiceZwave(automation_device=device, endpoint=0)
 
     def test_shutter_panel_off_is_closed(self) -> None:

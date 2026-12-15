@@ -134,6 +134,9 @@ class QolsysAutomationDevice(QolsysObservable, ABC):
             case "Smart Socket":
                 self.service_add_outlet_service(endpoint)
 
+            case "Shade":
+                self.service_add_cover_service(endpoint)
+
     def info(self) -> None:
         pass
 

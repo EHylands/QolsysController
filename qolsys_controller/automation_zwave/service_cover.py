@@ -134,13 +134,13 @@ class CoverServiceZwave(CoverService):
         self.is_closed = level == 0
 
     def update_automation_service(self) -> None:
-        # Panel cover types (Garage Door) report Open/Closed; let the base class read them
-        if self.automation_device.device_type != "Light":
+        # Garage Doors report Open/Closed; let the base class read them
+        if self.automation_device.device_type != "Shade":
             super().update_automation_service()
             return
 
-        # Covers converted from a panel Light report status On/Off and extras["LEVEL"].
-        # LEVEL keeps the last level while off (see LightServiceZwave), so only trust it while on.
+        # Shades report status On/Off and extras["LEVEL"].
+        # LEVEL keeps the last level while off, so only trust it while on.
         status = self.automation_device.status.lower()
         if status == "off":
             self.update_zwave_level(0)

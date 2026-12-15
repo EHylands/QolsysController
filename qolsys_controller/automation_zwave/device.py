@@ -92,8 +92,6 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
         self.meter_capabilities: str = zwave_dict.get("meter_capabilities", "")
         self.central_scene_supported: str = zwave_dict.get("central_scene_supported", "")
 
-        # Convert services before the first update so covers read their initial state from the panel
-        self.fix_zwave_services()
         super().update_automation_services()
 
     def update_zwave_device(self, data: dict[str, str]) -> None:
@@ -119,22 +117,24 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
 
         self.end_batch_update()
 
-    def fix_zwave_services(self) -> None:
-        # The panel adds window covering motors (roller shutters, blinds) as lights; convert them to cover services
-        for service in self.service_get_protocol(LightServiceZwave):
-            if ZwaveCommandClass.SwitchMultilevel in self.command_class_list:
-                # Specific types are only meaningful within their generic class: Motor Control A/B/C of Multilevel Switch
-                is_motor_control = self.specific_device_type in [0x05, 0x06, 0x07]
-                if self.generic_device_type == ZwaveDeviceClass.SwitchMultilevel and is_motor_control:
-                    LOGGER.debug(
-                        "%s - Converting LightServiceZwave to CoverServiceZwave [Generic Type: %s][Specific Type: %s]",
-                        self.prefix,
-                        self.generic_device_type.name,
-                        self.specific_device_type_name,
-                    )
-                    self.service_delete(service)
-                    cover_service = CoverServiceZwave(self, service.endpoint)
-                    self.service_add(cover_service)
+    # Disabled: the panel reports roller shutters as "Shade" (#127). Kept in case a panel adds them as "Light";
+    # to enable, uncomment it and call self.fix_zwave_services() in __init__ before update_automation_services().
+    # def fix_zwave_services(self) -> None:
+    #     # The panel adds window covering motors (roller shutters, blinds) as lights; convert them to cover services
+    #     for service in self.service_get_protocol(LightServiceZwave):
+    #         if ZwaveCommandClass.SwitchMultilevel in self.command_class_list:
+    #             # Specific types are only meaningful within their generic class: Motor Control A/B/C of Multilevel Switch
+    #             is_motor_control = self.specific_device_type in [0x05, 0x06, 0x07]
+    #             if self.generic_device_type == ZwaveDeviceClass.SwitchMultilevel and is_motor_control:
+    #                 LOGGER.debug(
+    #                     "%s - Converting LightServiceZwave to CoverServiceZwave [Generic Type: %s][Specific Type: %s]",
+    #                     self.prefix,
+    #                     self.generic_device_type.name,
+    #                     self.specific_device_type_name,
+    #                 )
+    #                 self.service_delete(service)
+    #                 cover_service = CoverServiceZwave(self, service.endpoint)
+    #                 self.service_add(cover_service)
 
     def update_raw(self, payload: bytes, endpoint: int = 0) -> None:
         try:
@@ -614,7 +614,7 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
 
             for ep, command_classes in sorted(endpoints.items()):
                 if ZwaveCommandClass.SwitchMultilevel in command_classes:
-                    # Endpoints already converted to covers by fix_zwave_services keep their cover
+                    # Endpoints with a panel cover (Shade) keep their cover
                     if self.service_get(LightServiceZwave, ep) is None and self.service_get(CoverServiceZwave, ep) is None:
                         self.service_add_light_service(endpoint=ep)
 
