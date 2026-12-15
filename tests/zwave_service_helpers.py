@@ -30,6 +30,7 @@ _ZWAVE_COMMANDS = (
     "switch_binary_set",
     "switch_multilevel_get",
     "switch_multilevel_set",
+    "switch_multilevel_stop_level_change",
     "thermostat_fan_mode_get",
     "thermostat_fan_mode_set",
     "thermostat_fan_mode_supported_get",
