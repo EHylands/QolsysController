@@ -52,6 +52,7 @@ VALID_CONTROLLER_TRANSITIONS = {
 class QolsysPanelType(StrEnum):
     IQ_PANEL_2_PLUS = "msm8226"
     IQ_PANEL_4 = "msm8953_64"
+    IQ_HUB = "rk68_qls_cnt"
     IQ_HUB_5 = "bengal"
     UNKNOWN = "Unknown"
 
