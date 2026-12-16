@@ -23,6 +23,7 @@ from qolsys_controller.enum_qolsys import AutomationDeviceProtocol, QolsysMeterT
 from qolsys_controller.enum_zwave import (
     CENTRAL_SCENE_EVENT_NAME,
     CENTRAL_SCENE_PANEL_KEY_ATTRIBUTE,
+    DEVICE_CLASSES,
     CentralSceneKeyAttribute,
     ThermostatOperatingState,
     ZwaveCommandClass,
@@ -115,6 +116,25 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
             self.central_scene_supported = data.get("central_scene_supported", "")
 
         self.end_batch_update()
+
+    # Disabled: the panel reports roller shutters as "Shade" (#127). Kept in case a panel adds them as "Light";
+    # to enable, uncomment it and call self.fix_zwave_services() in __init__ before update_automation_services().
+    # def fix_zwave_services(self) -> None:
+    #     # The panel adds window covering motors (roller shutters, blinds) as lights; convert them to cover services
+    #     for service in self.service_get_protocol(LightServiceZwave):
+    #         if ZwaveCommandClass.SwitchMultilevel in self.command_class_list:
+    #             # Specific types are only meaningful within their generic class: Motor Control A/B/C of Multilevel Switch
+    #             is_motor_control = self.specific_device_type in [0x05, 0x06, 0x07]
+    #             if self.generic_device_type == ZwaveDeviceClass.SwitchMultilevel and is_motor_control:
+    #                 LOGGER.debug(
+    #                     "%s - Converting LightServiceZwave to CoverServiceZwave [Generic Type: %s][Specific Type: %s]",
+    #                     self.prefix,
+    #                     self.generic_device_type.name,
+    #                     self.specific_device_type_name,
+    #                 )
+    #                 self.service_delete(service)
+    #                 cover_service = CoverServiceZwave(self, service.endpoint)
+    #                 self.service_add(cover_service)
 
     def update_raw(self, payload: bytes, endpoint: int = 0) -> None:
         try:
@@ -222,6 +242,10 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
             if isinstance(light_service, LightServiceZwave):
                 light_service.level = payload[2]
                 light_service.is_on = payload[2] != 0
+
+            cover_service = self.service_get(CoverServiceZwave, endpoint)
+            if isinstance(cover_service, CoverServiceZwave):
+                cover_service.update_zwave_level(payload[2])
 
     def parse_command_25(self, payload: bytes, endpoint: int) -> None:
         command = payload[1]
@@ -372,6 +396,10 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
                 if isinstance(service, CoverServiceZwave):
                     if ZwaveCommandClass.BarrierOperator in self.command_class_list:
                         await self._controller.commands.zwave.barrier_operator_get(self.virtual_node_id, str(service.endpoint))
+                    elif ZwaveCommandClass.SwitchMultilevel in self.command_class_list:
+                        await self._controller.commands.zwave.switch_multilevel_get(
+                            self.virtual_node_id, str(service.endpoint)
+                        )
 
     def to_dict_zwave(self) -> dict[str, str]:
         return {
@@ -456,12 +484,26 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
 
     @property
     def generic_device_type(self) -> ZwaveDeviceClass:
+        # Read from the Z-Wave node table, like specific_device_type
         try:
-            dict = json.loads(self.extras)
-            generic_type = int(dict.get("GENERIC_TYPE", "0"))
-            return ZwaveDeviceClass(generic_type)
-        except (ValueError, TypeError, json.JSONDecodeError):
+            return ZwaveDeviceClass(int(self._generic_device_type))
+        except (ValueError, TypeError):
             return ZwaveDeviceClass.Unknown
+
+    @property
+    def specific_device_type(self) -> int:
+        try:
+            return int(self._specific_device_type)
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return 0
+
+    @property
+    def specific_device_type_name(self) -> str:
+        device_class = DEVICE_CLASSES.get(self.generic_device_type.value, {})
+        name = device_class.get("specific", {}).get(self.specific_device_type)
+        if name is None:
+            return f"Unknown (0x{self.specific_device_type:02X})"
+        return str(name)
 
     @property
     def command_class_list(self) -> list[ZwaveCommandClass]:
@@ -572,7 +614,8 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
 
             for ep, command_classes in sorted(endpoints.items()):
                 if ZwaveCommandClass.SwitchMultilevel in command_classes:
-                    if self.service_get(LightServiceZwave, ep) is None:
+                    # Endpoints with a panel cover (Shade) keep their cover
+                    if self.service_get(LightServiceZwave, ep) is None and self.service_get(CoverServiceZwave, ep) is None:
                         self.service_add_light_service(endpoint=ep)
 
                 if ZwaveCommandClass.SwitchBinary in command_classes:
@@ -580,6 +623,7 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
                     if (
                         self.service_get(ValveServiceZwave, ep) is None
                         and self.service_get(LightServiceZwave, ep) is None
+                        and self.service_get(CoverServiceZwave, ep) is None
                         and self.service_get(SirenServiceZwave, ep) is None
                         and self.service_get(OutletServiceZwave, ep) is None
                     ):
