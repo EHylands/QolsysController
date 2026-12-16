@@ -13,6 +13,7 @@ from qolsys_controller.automation.service_cover import CoverService
 from qolsys_controller.automation.service_light import LightService
 from qolsys_controller.automation.service_lock import LockService
 from qolsys_controller.automation.service_meter import MeterService
+from qolsys_controller.automation.service_notification import NotificationService
 from qolsys_controller.automation.service_outlet import OutletService
 from qolsys_controller.automation.service_sensor import SensorService
 from qolsys_controller.automation.service_siren import SirenService
@@ -36,6 +37,7 @@ from qolsys_controller.automation_zwave.service_central_scene import CentralScen
 from qolsys_controller.automation_zwave.service_cover import CoverServiceZwave
 from qolsys_controller.automation_zwave.service_light import LightServiceZwave
 from qolsys_controller.automation_zwave.service_lock import LockServiceZwave
+from qolsys_controller.automation_zwave.service_notification import NotificationServiceZwave
 from qolsys_controller.automation_zwave.service_outlet import OutletServiceZwave
 from qolsys_controller.automation_zwave.service_sensor import SensorServiceZwave
 from qolsys_controller.automation_zwave.service_siren import SirenServiceZwave
@@ -93,6 +95,7 @@ class QolsysAutomationDevice(QolsysObservable, ABC):
             LightService,
             LockService,
             MeterService,
+            NotificationService,
             OutletService,
             SensorService,
             SirenService,
@@ -399,6 +402,19 @@ class QolsysAutomationDevice(QolsysObservable, ABC):
             if self.end_point and endpoint == int(self.end_point):
                 central_scene_service.is_main_endpoint_service = True
             self.service_add(central_scene_service)
+            return
+
+    def service_add_notification_service(self, endpoint: int = 0) -> None:
+        notification_service: AutomationService | None = None
+
+        match self.protocol:
+            case AutomationDeviceProtocol.ZWAVE:
+                notification_service = NotificationServiceZwave(automation_device=self, endpoint=endpoint)
+
+        if notification_service is not None:
+            if self.end_point and endpoint == int(self.end_point):
+                notification_service.is_main_endpoint_service = True
+            self.service_add(notification_service)
             return
 
     def update_automation_services(self) -> None:
