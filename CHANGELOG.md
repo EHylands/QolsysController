@@ -2,6 +2,18 @@
 
 <!-- version list -->
 
+## v1.15.0-beta.1 (2026-12-17)
+
+### ✨ Features
+
+- Support Z-Wave Notification CC reports (contact, motion, tamper)
+  ([#134](https://github.com/EHylands/QolsysController/pull/134),
+  [`aac772b`](https://github.com/EHylands/QolsysController/commit/aac772b464fa33a38f5e69fc0b8fe3ec898f5f1c))
+
+- Zwave notification service
+  ([`f25ac3b`](https://github.com/EHylands/QolsysController/commit/f25ac3ba9237b851609f78e2a4e4d9717c2961f0))
+
+
 ## v1.14.0 (2026-12-17)
 
 ### 🐛 Bug Fixes
