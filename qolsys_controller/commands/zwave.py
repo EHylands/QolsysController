@@ -172,9 +172,11 @@ class ZWaveCommands:
         if not isinstance(node, QolsysAutomationDeviceZwave):
             raise InvalidVirtualNodeError(node_id)
 
-        service = node.service_get(LightServiceZwave, int(endpoint))
-        if not isinstance(service, LightServiceZwave):
-            raise ServiceNotFoundError(node_id, endpoint, "LightServiceZwave")
+        if (
+            node.service_get(LightServiceZwave, int(endpoint)) is None
+            and node.service_get(CoverServiceZwave, int(endpoint)) is None
+        ):
+            raise ServiceNotFoundError(node_id, endpoint, "LightServiceZwave or CoverServiceZwave")
 
         switch_set = [ZwaveCommandClass.SwitchMultilevel.value, 1, level]
         command: MQTTCommand_ZWave | MQTTCommand_ZWave_Old
@@ -195,9 +197,11 @@ class ZWaveCommands:
         if not isinstance(node, QolsysAutomationDeviceZwave):
             raise InvalidVirtualNodeError(node_id)
 
-        service = node.service_get(LightServiceZwave, int(endpoint))
-        if not isinstance(service, LightServiceZwave):
-            raise ServiceNotFoundError(node_id, endpoint, "LightServiceZwave")
+        if (
+            node.service_get(LightServiceZwave, int(endpoint)) is None
+            and node.service_get(CoverServiceZwave, int(endpoint)) is None
+        ):
+            raise ServiceNotFoundError(node_id, endpoint, "LightServiceZwave or CoverServiceZwave")
 
         switch_get = [ZwaveCommandClass.SwitchMultilevel.value, 2]
         command: MQTTCommand_ZWave | MQTTCommand_ZWave_Old
@@ -209,6 +213,32 @@ class ZWaveCommands:
 
         response = await command.send_command()
         LOGGER.debug("MQTT Panel Client - Receiving switch_multilevel_get command")
+        return response
+
+    async def switch_multilevel_stop_level_change(self, node_id: str, endpoint: str) -> dict[str, Any]:
+        LOGGER.debug("MQTT Panel Client - Sending switch_multilevel_stop_level_change command  - Node(%s)", node_id)
+
+        node = self._controller.state.automation_device(node_id)
+        if not isinstance(node, QolsysAutomationDeviceZwave):
+            raise InvalidVirtualNodeError(node_id)
+
+        if (
+            node.service_get(LightServiceZwave, int(endpoint)) is None
+            and node.service_get(CoverServiceZwave, int(endpoint)) is None
+        ):
+            raise ServiceNotFoundError(node_id, endpoint, "LightServiceZwave or CoverServiceZwave")
+
+        # Switch Multilevel command ids: 0x05 = STOP_LEVEL_CHANGE
+        switch_stop = [ZwaveCommandClass.SwitchMultilevel.value, 0x05]
+        command: MQTTCommand_ZWave | MQTTCommand_ZWave_Old
+        if self._controller.panel.product_type == QolsysPanelType.IQ_PANEL_2_PLUS:
+            secure_level = 1
+            command = MQTTCommand_ZWave_Old(self._controller, node_id, int(endpoint), secure_level, [switch_stop])
+        else:
+            command = MQTTCommand_ZWave(self._controller, node_id, endpoint, switch_stop)
+
+        response = await command.send_command()
+        LOGGER.debug("MQTT Panel Client - Receiving switch_multilevel_stop_level_change command")
         return response
 
     async def switch_binary_set(self, node_id: str, endpoint: str, status: bool) -> dict[str, Any]:
