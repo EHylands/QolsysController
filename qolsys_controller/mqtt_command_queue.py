@@ -26,7 +26,7 @@ class QolsysMqttCommandQueue:
             future.set_result(response)
 
     async def wait_for_response(self, request_id: str, timeout: int = 30) -> dict[str, Any]:
-        future = asyncio.get_running_loop().create_future()
+        future: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         async with self.lock:
             if request_id == "":
                 raise ValueError("request_id cannot be empty")
