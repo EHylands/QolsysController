@@ -13,6 +13,7 @@ from qolsys_controller.automation_zwave.service_cover import CoverServiceZwave
 from qolsys_controller.automation_zwave.service_light import LightServiceZwave
 from qolsys_controller.automation_zwave.service_lock import LockServiceZwave
 from qolsys_controller.automation_zwave.service_meter import MeterServiceZwave
+from qolsys_controller.automation_zwave.service_notification import NotificationServiceZwave
 from qolsys_controller.automation_zwave.service_outlet import OutletServiceZwave
 from qolsys_controller.automation_zwave.service_sensor import SensorServiceZwave
 from qolsys_controller.automation_zwave.service_siren import SirenServiceZwave
@@ -23,11 +24,13 @@ from qolsys_controller.enum_qolsys import AutomationDeviceProtocol, QolsysMeterT
 from qolsys_controller.enum_zwave import (
     CENTRAL_SCENE_EVENT_NAME,
     CENTRAL_SCENE_PANEL_KEY_ATTRIBUTE,
+    ZWAVE_NOTIFICATION_EVENT_UNKNOWN,
     DEVICE_CLASSES,
     CentralSceneKeyAttribute,
     ThermostatOperatingState,
     ZwaveCommandClass,
     ZwaveDeviceClass,
+    ZwaveNotificationCommand,
 )
 
 if TYPE_CHECKING:
@@ -65,7 +68,6 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
         self._is_device_sleeping: str = zwave_dict.get("is_device_sleeping", "")
         self._is_device_hidden: str = zwave_dict.get("is_device_hidden", "")
         self._last_updated_date: str = zwave_dict.get("last_updated_date", "")
-        self._notification_capabilities = zwave_dict.get("notification_capabilities", "")
         self._endpoint = zwave_dict.get("endpoint", "")
 
         self._command_class_list: str = ""
@@ -73,6 +75,7 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
         self._multisensor_capabilities: str = ""
         self._multi_channel_details: str = ""
         self._central_scene_supported: str = ""
+        self._notification_capabilities: str = ""
 
         # Set protocol before running setters that add protocol-specific services
         self._protocol = AutomationDeviceProtocol.ZWAVE
@@ -91,6 +94,7 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
         self.multisensor_capabilities: str = zwave_dict.get("multisensor_capabilities", "")
         self.meter_capabilities: str = zwave_dict.get("meter_capabilities", "")
         self.central_scene_supported: str = zwave_dict.get("central_scene_supported", "")
+        self.notification_capabilities: str = zwave_dict.get("notification_capabilities", "")
 
         super().update_automation_services()
 
@@ -114,6 +118,9 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
 
         if "central_scene_supported" in data:
             self.central_scene_supported = data.get("central_scene_supported", "")
+
+        if "notification_capabilities" in data:
+            self.notification_capabilities = data.get("notification_capabilities", "")
 
         self.end_batch_update()
 
@@ -149,6 +156,9 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
                 case ZwaveCommandClass.ThermostatOperatingState:
                     self.parse_command_42(payload, endpoint)
 
+                case ZwaveCommandClass.Alarm:
+                    self.parse_command_71(payload, endpoint)
+
         except IndexError:
             LOGGER.debug("update_raw: invalid payload:%s", payload)
 
@@ -179,6 +189,36 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
             return
 
         service.emit_scene_event(scene_number, event, sequence)
+
+    def parse_command_71(self, payload: bytes, endpoint: int) -> None:
+        # Notification Report (v3+): [1]=command (0x05 REPORT), [2]=V1 alarm type, [3]=V1 alarm level,
+        # [4]=reserved, [5]=notification status, [6]=notification type, [7]=event,
+        # [8]=properties (event parameters length in bits 0-4), [9..]=event parameters.
+        # V1/V2 Alarm Reports are shorter and carry only manufacturer-specific values: ignored.
+        if payload[1] != ZwaveNotificationCommand.REPORT or len(payload) < 9:
+            return
+
+        service = self.service_get(NotificationServiceZwave, endpoint)
+        if not isinstance(service, NotificationServiceZwave):
+            LOGGER.debug("%s - Notification report on endpoint %s but no service", self.prefix, endpoint)
+            return
+
+        notification_type = payload[6]
+        event = payload[7]
+        parameters_length = payload[8] & 0x1F
+        event_parameters = payload[9 : 9 + parameters_length]
+
+        if event == ZWAVE_NOTIFICATION_EVENT_UNKNOWN:
+            return
+
+        LOGGER.debug(
+            "%s - Notification report: type 0x%02X, event 0x%02X, parameters %s",
+            self.prefix,
+            notification_type,
+            event,
+            event_parameters.hex(),
+        )
+        service.handle_event(notification_type, event, event_parameters)
 
     def parse_command_42(self, payload: bytes, endpoint: int) -> None:
         # Thermostat Operating State: [1]=command (0x03 REPORT), [2]=operating state (bits 0-3).
@@ -452,6 +492,61 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
             if isinstance(service, CentralSceneServiceZwave):
                 for scene, names in scenes_dict.items():
                     service.set_supported(int(scene), self._central_scene_event_names(names))
+
+    @property
+    def notification_capabilities(self) -> str:
+        return self._notification_capabilities
+
+    @notification_capabilities.setter
+    def notification_capabilities(self, value: str) -> None:
+        if self._notification_capabilities == value:
+            return
+        self._notification_capabilities = value
+
+        # Panel-decoded Notification support, keyed by endpoint then notification type:
+        # {"ASSOCIATION_GROUPS":3,"TYPE":"PUSH","0":{"7":[2,3,11],"8":[1,5],"9":[4,5]}}
+        try:
+            capabilities = json.loads(value) if value else {}
+        except json.JSONDecodeError:
+            LOGGER.error("%s - Error parsing notification_capabilities: %s", self.prefix, value)
+            return
+
+        if not isinstance(capabilities, dict):
+            return
+
+        added = False
+        for endpoint_key, types in capabilities.items():
+            if not endpoint_key.isdigit() or not isinstance(types, dict):
+                continue
+
+            endpoint = int(endpoint_key)
+            service = self.service_get(NotificationServiceZwave, endpoint)
+            if service is None:
+                self.service_add_notification_service(endpoint=endpoint)
+                service = self.service_get(NotificationServiceZwave, endpoint)
+                added = True
+
+            if isinstance(service, NotificationServiceZwave):
+                for notification_type, events in types.items():
+                    if str(notification_type).isdigit() and isinstance(events, list):
+                        service.set_supported(int(notification_type), [int(event) for event in events])
+
+        if added:
+            self._restore_notification_state()
+
+    def _restore_notification_state(self) -> None:
+        # Sensors only report on change: seed the state from the panel's event history.
+        try:
+            history = self._controller.panel.db.get_zwave_history(self._node_id)
+        except AttributeError:
+            return
+
+        if not isinstance(history, list):
+            return
+
+        for service in self.service_get_protocol(NotificationServiceZwave):
+            if isinstance(service, NotificationServiceZwave):
+                service.restore_from_history(history)
 
     @staticmethod
     def _central_scene_event_names(names: str) -> list[str]:
