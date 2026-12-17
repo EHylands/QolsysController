@@ -13,7 +13,7 @@ from qolsys_controller.automation_zwave.service_cover import CoverServiceZwave
 from qolsys_controller.automation_zwave.service_light import LightServiceZwave
 from qolsys_controller.automation_zwave.service_lock import LockServiceZwave
 from qolsys_controller.automation_zwave.service_meter import MeterServiceZwave
-from qolsys_controller.automation_zwave.service_notification import NotificationServiceZwave
+from qolsys_controller.automation_zwave.service_notification import NotificationServiceZwave, zwave_notification_kinds
 from qolsys_controller.automation_zwave.service_outlet import OutletServiceZwave
 from qolsys_controller.automation_zwave.service_sensor import SensorServiceZwave
 from qolsys_controller.automation_zwave.service_siren import SirenServiceZwave
@@ -24,8 +24,8 @@ from qolsys_controller.enum_qolsys import AutomationDeviceProtocol, QolsysMeterT
 from qolsys_controller.enum_zwave import (
     CENTRAL_SCENE_EVENT_NAME,
     CENTRAL_SCENE_PANEL_KEY_ATTRIBUTE,
-    ZWAVE_NOTIFICATION_EVENT_UNKNOWN,
     DEVICE_CLASSES,
+    ZWAVE_NOTIFICATION_EVENT_UNKNOWN,
     CentralSceneKeyAttribute,
     ThermostatOperatingState,
     ZwaveCommandClass,
@@ -519,17 +519,29 @@ class QolsysAutomationDeviceZwave(QolsysAutomationDevice):
             if not endpoint_key.isdigit() or not isinstance(types, dict):
                 continue
 
+            supported = {
+                int(notification_type): [int(event) for event in events]
+                for notification_type, events in types.items()
+                if str(notification_type).isdigit() and isinstance(events, list)
+            }
+
             endpoint = int(endpoint_key)
             service = self.service_get(NotificationServiceZwave, endpoint)
             if service is None:
+                # Only add the service when it would expose a notification (not for e.g. Power Management only)
+                if not any(
+                    zwave_notification_kinds(notification_type, set(events)) for notification_type, events in supported.items()
+                ):
+                    LOGGER.debug("%s - endpoint %s: no supported notification type in %s", self.prefix, endpoint, types)
+                    continue
+
                 self.service_add_notification_service(endpoint=endpoint)
                 service = self.service_get(NotificationServiceZwave, endpoint)
                 added = True
 
             if isinstance(service, NotificationServiceZwave):
-                for notification_type, events in types.items():
-                    if str(notification_type).isdigit() and isinstance(events, list):
-                        service.set_supported(int(notification_type), [int(event) for event in events])
+                for notification_type, events in supported.items():
+                    service.set_zwave_supported(notification_type, events)
 
         if added:
             self._restore_notification_state()
