@@ -2,6 +2,30 @@
 
 <!-- version list -->
 
+## v1.14.0 (2026-12-17)
+
+### 🐛 Bug Fixes
+
+- Add IQ Hub panel type (rk68_qls_cnt)
+  ([#131](https://github.com/EHylands/QolsysController/pull/131),
+  [`24f0861`](https://github.com/EHylands/QolsysController/commit/24f0861da6dd6da2a2dd3e0cd183f4cf31228550))
+
+- Log partially received pairing data on error and timeout
+  ([#133](https://github.com/EHylands/QolsysController/pull/133),
+  [`b40e3f6`](https://github.com/EHylands/QolsysController/commit/b40e3f6c34a81b552afb6e71de5de5604d7d914a))
+
+### 🧹 Chores
+
+- **deps**: Update cryptography requirement from <=51.0.0,>=44.0.1 to >=44.0.1,<=51.0.1
+  ([#129](https://github.com/EHylands/QolsysController/pull/129),
+  [`aef1407`](https://github.com/EHylands/QolsysController/commit/aef140706150ce74fb2dbbf3e8b306605374d89e))
+
+### ✨ Features
+
+- Z-Wave shade support ([#128](https://github.com/EHylands/QolsysController/pull/128),
+  [`5f8cee0`](https://github.com/EHylands/QolsysController/commit/5f8cee0ee1b6d784cb6b29d0f28c1ae9b4d62c29))
+
+
 ## v1.13.4 (2026-12-13)
 
 ### 🐛 Bug Fixes

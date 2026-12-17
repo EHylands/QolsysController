@@ -1,4 +1,5 @@
 from enum import Enum, IntEnum
+from typing import Any
 
 
 class MeterType(IntEnum):
@@ -370,3 +371,229 @@ class ZwaveDeviceClass(Enum):
     SceneController = 0x27
     SceneSceneActuatorConfiguration = 0x28
     SimpleAVControlPoint = 0x30
+
+
+DEVICE_CLASSES: dict[int, dict[str, Any]] = {
+    0x01: {
+        "name": "Remote Controller",
+        "specific": {
+            0x01: "Portable Remote Controller",
+            0x02: "Portable Scene Controller",
+            0x03: "Portable Installer Tool",
+            0x04: "AV Remote Control",
+            0x06: "Simple Remote Control",
+        },
+    },
+    0x02: {
+        "name": "Static Controller",
+        "specific": {
+            0x01: "PC Controller",
+            0x02: "Scene Controller",
+            0x03: "Static Installer Tool",
+            0x04: "Set Top Box",
+            0x05: "Sub System Controller",
+            0x06: "TV",
+            0x07: "Gateway",
+        },
+    },
+    0x03: {
+        "name": "AV Control Point",
+        "specific": {
+            0x01: "Sound Switch",
+            0x04: "Satellite Receiver",
+            0x11: "Satellite Receiver V2",
+            0x12: "Doorbell",
+        },
+    },
+    0x04: {
+        "name": "Display",
+        "specific": {
+            0x01: "Simple Display",
+        },
+    },
+    0x05: {
+        "name": "Network Extender",
+        "specific": {
+            0x01: "Secure Extender",
+        },
+    },
+    0x06: {
+        "name": "Appliance",
+        "specific": {
+            0x01: "General Appliance",
+            0x02: "Kitchen Appliance",
+            0x03: "Laundry Appliance",
+        },
+    },
+    0x07: {
+        "name": "Notification Sensor",
+        "specific": {
+            0x01: "Notification Sensor",
+        },
+    },
+    0x08: {
+        "name": "Thermostat",
+        "specific": {
+            0x01: "Heating Thermostat",
+            0x02: "General Thermostat",
+            0x03: "Setback Schedule Thermostat",
+            0x04: "Setpoint Thermostat",
+            0x05: "Setback Thermostat",
+            0x06: "General Thermostat V2",
+        },
+    },
+    0x09: {
+        "name": "Window Covering",
+        "specific": {
+            0x01: "Simple Window Covering Control",
+        },
+    },
+    0x0F: {
+        "name": "Repeater Slave",
+        "specific": {
+            0x01: "Repeater Slave",
+            0x02: "Virtual Node",  # OpenZWave only
+            0x03: "IR Repeater",  # zwave-js only
+        },
+    },
+    0x10: {
+        "name": "Binary Switch",
+        "specific": {
+            0x01: "Binary Power Switch",
+            0x02: "Binary Tunable Color Light",
+            0x03: "Binary Scene Switch",
+            0x04: "Power Strip",
+            0x05: "Siren",
+            0x06: "Valve Open/Close",
+            0x07: "Irrigation Control",
+        },
+    },
+    0x11: {
+        "name": "Multilevel Switch",
+        "specific": {
+            0x01: "Multilevel Power Switch",
+            0x02: "Multilevel Tunable Color Light",
+            0x03: "Multiposition Motor",
+            0x04: "Multilevel Scene Switch",
+            0x05: "Motor Control Class A",
+            0x06: "Motor Control Class B",
+            0x07: "Motor Control Class C",
+            0x08: "Fan Switch",
+        },
+    },
+    0x12: {
+        "name": "Remote Switch",
+        "specific": {
+            0x01: "Binary Remote Switch",
+            0x02: "Multilevel Remote Switch",
+            0x03: "Binary Toggle Remote Switch",
+            0x04: "Multilevel Toggle Remote Switch",
+        },
+    },
+    0x13: {
+        "name": "Toggle Switch",
+        "specific": {
+            0x01: "Binary Toggle Switch",
+            0x02: "Multilevel Toggle Switch",
+        },
+    },
+    0x14: {  # OpenZWave only
+        "name": "Z/IP Gateway",
+        "specific": {
+            0x01: "Z/IP Tunneling Gateway",
+            0x02: "Z/IP Advanced Gateway",
+        },
+    },
+    0x15: {
+        "name": "Z/IP Node",
+        "specific": {
+            0x01: "Z/IP Tunneling Node",
+            0x02: "Z/IP Advanced Node",
+        },
+    },
+    0x16: {
+        "name": "Ventilation",
+        "specific": {
+            0x01: "Residential Heat Recovery Ventilation",
+        },
+    },
+    0x17: {
+        "name": "Security Panel",
+        "specific": {
+            0x01: "Zoned Security Panel",
+        },
+    },
+    0x18: {
+        "name": "Wall Controller",
+        "specific": {
+            0x01: "Basic Wall Controller",
+        },
+    },
+    0x20: {
+        "name": "Binary Sensor",
+        "specific": {
+            0x01: "Routing Binary Sensor",
+        },
+    },
+    0x21: {
+        "name": "Multilevel Sensor",
+        "specific": {
+            0x01: "Routing Multilevel Sensor",
+            0x02: "Chimney Fan",  # OpenZWave only
+        },
+    },
+    0x30: {
+        "name": "Pulse Meter",
+        "specific": {},
+    },
+    0x31: {
+        "name": "Meter",
+        "specific": {
+            0x01: "Simple Meter",
+            0x02: "Advanced Energy Control",
+            0x03: "Whole Home Meter Simple",
+        },
+    },
+    0x40: {
+        "name": "Entry Control",
+        "specific": {
+            0x01: "Door Lock",
+            0x02: "Advanced Door Lock",
+            0x03: "Secure Keypad Door Lock",
+            0x04: "Secure Keypad Door Lock Deadbolt",  # OpenZWave only
+            0x05: "Secure Door",
+            0x06: "Secure Gate",
+            0x07: "Secure Barrier Add-on",
+            0x08: "Secure Barrier Open Only",
+            0x09: "Secure Barrier Close Only",
+            0x0A: "Secure Lockbox",
+            0x0B: "Secure Keypad",
+        },
+    },
+    0x50: {
+        "name": "Semi-Interoperable",
+        "specific": {
+            0x01: "Energy Production",
+        },
+    },
+    0xA1: {
+        "name": "Alarm Sensor",
+        "specific": {
+            0x01: "Basic Routing Alarm Sensor",
+            0x02: "Routing Alarm Sensor",
+            0x03: "Basic Zensor Net Alarm Sensor",
+            0x04: "Zensor Net Alarm Sensor",
+            0x05: "Advanced Zensor Net Alarm Sensor",
+            0x06: "Basic Routing Smoke Sensor",
+            0x07: "Routing Smoke Sensor",
+            0x08: "Basic Zensor Net Smoke Sensor",
+            0x09: "Zensor Net Smoke Sensor",
+            0x0A: "Advanced Zensor Net Smoke Sensor",
+            0x0B: "Alarm Sensor",  # OpenZWave only
+        },
+    },
+    0xFF: {
+        "name": "Non-Interoperable",
+        "specific": {},
+    },
+}

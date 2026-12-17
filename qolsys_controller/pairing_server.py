@@ -32,6 +32,7 @@ class QolsysPairingServer:
         self._pairing_port: int = 0
         self._closed = False
         self._client_active = False
+        self._client_writer: asyncio.StreamWriter | None = None
 
     @property
     def pairing_port(self) -> int | None:
@@ -84,6 +85,12 @@ class QolsysPairingServer:
             return
 
         self._closed = True
+
+        if self._client_writer is not None:
+            # Unblock a pending read: it raises IncompleteReadError with the bytes received so far, which
+            # the handler logs before exiting. Otherwise cancelling serve_forever() waits on it (Python 3.12).
+            # abort() skips the TLS close_notify exchange a stalled panel would never answer.
+            self._client_writer.transport.abort()
 
         if self._server_task is not None:
             self._server_task.cancel()
@@ -154,6 +161,37 @@ class QolsysPairingServer:
 
         return context
 
+    async def _read_exactly(self, reader: asyncio.StreamReader, n: int, step: str) -> bytes:
+        try:
+            return await reader.readexactly(n)
+
+        except asyncio.IncompleteReadError as err:
+            LOGGER.debug(
+                "Pairing Server - %s - connection closed after %d of %d bytes: %r", step, len(err.partial), n, err.partial
+            )
+            raise
+
+    async def _read_certificate(self, reader: asyncio.StreamReader, step: str) -> bytes:
+        start_token = b"-----BEGIN CERTIFICATE-----\n"
+        end_token = b"-----END CERTIFICATE-----\n"
+
+        try:
+            preamble = await reader.readuntil(start_token)
+            if len(preamble) > len(start_token):
+                # Bytes before the certificate are otherwise discarded
+                LOGGER.debug("Pairing Server - %s - received before certificate: %r", step, preamble[: -len(start_token)])
+
+            return start_token + await reader.readuntil(end_token)
+
+        except asyncio.IncompleteReadError as err:
+            LOGGER.debug("Pairing Server - %s - connection closed, received %d bytes: %r", step, len(err.partial), err.partial)
+            raise
+
+        except asyncio.LimitOverrunError as err:
+            data = await reader.read(err.consumed)
+            LOGGER.debug("Pairing Server - %s - token not found in %d bytes: %r", step, len(data), data)
+            raise
+
     async def handle_client(
         self,
         reader: asyncio.StreamReader,
@@ -170,13 +208,11 @@ class QolsysPairingServer:
             return
 
         self._client_active = True
+        self._client_writer = writer
 
         received_panel_mac = False
         received_signed_client_certificate = False
         received_qolsys_cer = False
-
-        start_token = b"-----BEGIN CERTIFICATE-----\n"
-        end_token = b"-----END CERTIFICATE-----\n"
 
         try:
             continue_pairing = True
@@ -188,14 +224,14 @@ class QolsysPairingServer:
                     LOGGER.debug("Panel Connected from: %s:%s", address, port)
 
                     # Read the first 2 bytes to get the length of the incoming message (Panel MAC)
-                    length = int.from_bytes(await reader.readexactly(2), "big")
+                    length = int.from_bytes(await self._read_exactly(reader, 2, "Panel MAC Length"), "big")
 
                     # Panel MAC is a 17-char string (AA:BB:CC:DD:EE:FF), so the length prefix must be 17
                     if length != 17:
                         raise QolsysConfigError(f"Invalid pairing handshake from panel: expected MAC length 17, got {length}")
 
                     # Read Panel MAC
-                    request = await reader.readexactly(length)
+                    request = await self._read_exactly(reader, length, "Panel MAC")
                     LOGGER.debug("Receiving from Panel (raw bytes): %r", request)
                     mac = request.decode()
                     self._settings.panel_mac = "".join(char for char in mac if char.isprintable())
@@ -225,9 +261,7 @@ class QolsysPairingServer:
 
                 # Receive signed client certificate
                 if received_panel_mac and not received_signed_client_certificate and not received_qolsys_cer:
-                    await reader.readuntil(start_token)
-
-                    request = start_token + await reader.readuntil(end_token)
+                    request = await self._read_certificate(reader, "Signed Client Certificate")
                     LOGGER.debug("Saving [Signed Client Certificate]")
 
                     async with aiofiles.open(self._pki.secure_file_path, mode="wb") as f:
@@ -237,9 +271,7 @@ class QolsysPairingServer:
 
                 # Receive Qolsys certificate
                 if received_panel_mac and received_signed_client_certificate and not received_qolsys_cer:
-                    await reader.readuntil(start_token)
-
-                    request = start_token + await reader.readuntil(end_token)
+                    request = await self._read_certificate(reader, "Qolsys Certificate")
                     LOGGER.debug("Saving [Qolsys Certificate]")
 
                     async with aiofiles.open(self._pki.qolsys_cer_file_path, mode="wb") as f:
@@ -259,7 +291,11 @@ class QolsysPairingServer:
             # Any other failure aborts pairing: record it as a QolsysConfigError so
             # wait_until_paired() re-raises it and the controller / config flow stops.
             # Not re-raised here
-            LOGGER.exception("Pairing Server - Pairing failed")
+            if self._closed:
+                # stop() closed the connection (pairing timeout or shutdown); what was received is already logged
+                LOGGER.debug("Pairing Server - Connection closed by stop()")
+            else:
+                LOGGER.exception("Pairing Server - Pairing failed")
             if isinstance(err, QolsysConfigError):
                 self._pairing_error = err
             elif isinstance(err, TimeoutError):
@@ -272,5 +308,6 @@ class QolsysPairingServer:
 
         finally:
             self._client_active = False
+            self._client_writer = None
             writer.close()
             await writer.wait_closed()
