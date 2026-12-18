@@ -242,6 +242,18 @@ class QolsysDB:
             LOGGER.exception("Error getting Zwave device info for node_id %s", node_id)
             return None
 
+    def get_zwave_history(self, node_id: str) -> list[dict[str, str]]:
+        try:
+            self.cursor.execute(f"SELECT * FROM {self.table_zwave_history.table} WHERE node_id = ?", (node_id,))
+            self.db.commit()
+
+            columns = [description[0] for description in self.cursor.description]
+            return [dict(zip(columns, row, strict=True)) for row in self.cursor.fetchall()]
+
+        except sqlite3.Error:
+            LOGGER.exception("Error getting Zwave history for node_id %s", node_id)
+            return []
+
     def get_zwave_devices(self) -> list[dict[str, str]]:
         self.cursor.execute(f"SELECT * FROM {self.table_zwave_node.table} ORDER BY CAST(node_id AS INTEGER)")
         self.db.commit()

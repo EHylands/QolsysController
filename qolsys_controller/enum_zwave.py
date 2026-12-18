@@ -261,6 +261,82 @@ CENTRAL_SCENE_PANEL_KEY_ATTRIBUTE = {
 }
 
 
+class ZwaveNotificationCommand(IntEnum):
+    REPORT = 0x05
+
+
+class ZwaveNotificationType(IntEnum):
+    SMOKE_ALARM = 0x01
+    CO_ALARM = 0x02
+    CO2_ALARM = 0x03
+    HEAT_ALARM = 0x04
+    WATER_ALARM = 0x05
+    ACCESS_CONTROL = 0x06
+    HOME_SECURITY = 0x07
+    POWER_MANAGEMENT = 0x08
+    SYSTEM = 0x09
+    EMERGENCY_ALARM = 0x0A
+    CLOCK = 0x0B
+    APPLIANCE = 0x0C
+    HOME_HEALTH = 0x0D
+    SIREN = 0x0E
+    WATER_VALVE = 0x0F
+    WEATHER_ALARM = 0x10
+    IRRIGATION = 0x11
+    GAS_ALARM = 0x12
+    PEST_CONTROL = 0x13
+    LIGHT_SENSOR = 0x14
+    WATER_QUALITY = 0x15
+    HOME_MONITORING = 0x16
+
+
+# Event 0x00 ("State idle") clears the event given in its first event parameter,
+# or every event of the notification type when no parameter is sent.
+ZWAVE_NOTIFICATION_EVENT_IDLE = 0x00
+
+# Event 0xFE is "Unknown event/state" and carries no state information.
+ZWAVE_NOTIFICATION_EVENT_UNKNOWN = 0xFE
+
+
+class ZwaveHomeSecurityEvent(IntEnum):
+    INTRUSION_LOCATION = 0x01
+    INTRUSION = 0x02
+    TAMPERING_COVER_REMOVED = 0x03
+    TAMPERING_INVALID_CODE = 0x04
+    GLASS_BREAKAGE_LOCATION = 0x05
+    GLASS_BREAKAGE = 0x06
+    MOTION_LOCATION = 0x07
+    MOTION = 0x08
+    TAMPERING_PRODUCT_MOVED = 0x09
+    IMPACT_DETECTED = 0x0A
+    MAGNETIC_FIELD_INTERFERENCE = 0x0B
+
+
+class ZwaveAccessControlEvent(IntEnum):
+    WINDOW_DOOR_OPEN = 0x16
+    WINDOW_DOOR_CLOSED = 0x17
+
+
+# Events that report one value of a single two-state variable: receiving one
+# clears the others in its group (e.g. "door closed" clears "door open").
+ZWAVE_NOTIFICATION_EXCLUSIVE_EVENTS: dict[int, list[set[int]]] = {
+    ZwaveNotificationType.ACCESS_CONTROL: [
+        {ZwaveAccessControlEvent.WINDOW_DOOR_OPEN, ZwaveAccessControlEvent.WINDOW_DOOR_CLOSED},
+    ],
+}
+
+# Panel zwave_history event names ("<type>:<event>") that set or clear a notification
+# state. Only names observed from a panel are listed; others are ignored when the
+# initial state is restored from history.
+ZWAVE_NOTIFICATION_PANEL_TYPE: dict[str, ZwaveNotificationType] = {
+    "Home Security": ZwaveNotificationType.HOME_SECURITY,
+}
+ZWAVE_NOTIFICATION_PANEL_IDLE = "State idle"
+ZWAVE_NOTIFICATION_PANEL_EVENT: dict[tuple[int, str], int] = {
+    (ZwaveNotificationType.HOME_SECURITY, "Intrusion"): ZwaveHomeSecurityEvent.INTRUSION,
+}
+
+
 class ZwaveDeviceClass(Enum):
     Unknown = 0x00
     GenericController = 0x01
