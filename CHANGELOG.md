@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v1.14.1 (2026-12-18)
+
+### 🐛 Bug Fixes
+
+- **mqtt-bridge**: Handle zone bypass errors and correct arm options
+  ([#138](https://github.com/EHylands/QolsysController/pull/138),
+  [`1785fff`](https://github.com/EHylands/QolsysController/commit/1785fffaede2e751383e6243c6ab2d82797e3869))
+
+
 ## v1.14.0 (2026-12-17)
 
 ### 🐛 Bug Fixes
