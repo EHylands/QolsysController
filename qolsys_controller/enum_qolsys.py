@@ -332,6 +332,14 @@ class ZWaveNodeStatus(StrEnum):
     UNREACHABLE = "Unreachable"
 
 
+class QolsysNotificationType(StrEnum):
+    INTRUSION = "intrusion"
+    MOTION = "motion"
+    TAMPER = "tamper"
+    DOOR = "door"
+    GLASS_BREAKAGE = "glass_breakage"
+
+
 class QolsysHvacMode(StrEnum):
     OFF = "off"
     HEAT = "heat"
