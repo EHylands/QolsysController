@@ -22,6 +22,7 @@ from qolsys_controller.enum_qolsys import (
     QolsysHvacMode,
     QolsysNotification,
 )
+from qolsys_controller.errors import QolsysZoneBypassError
 from qolsys_controller.observable import Event
 from qolsys_controller.partition import QolsysPartition
 
@@ -311,6 +312,7 @@ class MqttBridgeClient:
             "UNLOCK": self._cmd_unlock,
             "COVER_OPEN": self._cmd_cover_open,
             "COVER_CLOSE": self._cmd_cover_close,
+            "COVER_STOP": self._cmd_cover_stop,
             "COVER_POSITION": self._cmd_cover_position,
             "SIREN_ON": self._cmd_siren_on,
             "SIREN_OFF": self._cmd_siren_off,
@@ -420,7 +422,7 @@ class MqttBridgeClient:
         command: str = (data.get("command") or "").upper()
         partition_id = await self._require_field(data, "partition_id", "invalid_partition_id")
 
-        if not partition_id:
+        if partition_id is None:
             return
 
         if topic_partition_id is not None and str(topic_partition_id) != str(partition_id):
@@ -462,7 +464,9 @@ class MqttBridgeClient:
             retain=False,
         )
 
-    async def _handle_error(self, error: str, data: dict[str, Any], service_type: str | None = None) -> None:
+    async def _handle_error(
+        self, error: str, data: dict[str, Any], service_type: str | None = None, zones: list[str] | None = None
+    ) -> None:
         response_dict: dict[str, Any] = {}
 
         command: str = (data.get("command") or "").upper()
@@ -498,6 +502,14 @@ class MqttBridgeClient:
                     "success": False,
                     "error": "invalid_partition_command",
                     "error_msg": f"Partition Command - Invalid command: {command}",
+                    "command_id": command_id,
+                }
+            case "zone_bypass_error":
+                response_dict = {
+                    "success": False,
+                    "error": "zone_bypass_error",
+                    "error_msg": f"Partition Command - {command} failed: open zones cannot be bypassed while auto bypass is disabled (set force_arm to bypass them)",
+                    "open_zones": zones or [],
                     "command_id": command_id,
                 }
             case "invalid_automation_command":
@@ -675,6 +687,16 @@ class MqttBridgeClient:
             await service.close()
             await self._send_success(data)
 
+    async def _cmd_cover_stop(self, device: QolsysAutomationDevice, endpoint: int, data: dict[str, Any]) -> None:
+        service = await self._get_service(device, CoverService, endpoint, data)
+        if isinstance(service, CoverService):
+            if not service.supports_stop():
+                await self._handle_error("operation_not_supported_by_service", data, "CoverService")
+                return
+
+            await service.stop()
+            await self._send_success(data)
+
     async def _cmd_cover_position(self, device: QolsysAutomationDevice, endpoint: int, data: dict[str, Any]) -> None:
         pos = await self._require_field(data, "position", "cover_position_missing")
         if pos is None:
@@ -768,6 +790,10 @@ class MqttBridgeClient:
 
         service = await self._get_service(device, ThermostatService, endpoint, data)
         if isinstance(service, ThermostatService):
+            if QolsysHvacMode[mode] not in service.hvac_modes:
+                await self._handle_error("operation_not_supported_by_service", data, "ThermostatService")
+                return
+
             await service.set_hvac_mode(QolsysHvacMode[mode])
             await self._send_success(data)
 
@@ -778,7 +804,7 @@ class MqttBridgeClient:
 
         service = await self._get_service(device, ThermostatService, endpoint, data)
         if isinstance(service, ThermostatService):
-            if not service.supports_target_temperature():
+            if QolsysHvacMode.HEAT not in service.hvac_modes:
                 await self._handle_error("operation_not_supported_by_service", data, "ThermostatService")
                 return
 
@@ -792,7 +818,7 @@ class MqttBridgeClient:
 
         service = await self._get_service(device, ThermostatService, endpoint, data)
         if isinstance(service, ThermostatService):
-            if not service.supports_target_temperature():
+            if QolsysHvacMode.COOL not in service.hvac_modes:
                 await self._handle_error("operation_not_supported_by_service", data, "ThermostatService")
                 return
 
@@ -810,7 +836,7 @@ class MqttBridgeClient:
 
         service = await self._get_service(device, ThermostatService, endpoint, data)
         if isinstance(service, ThermostatService):
-            if not service.supports_fan_mode():
+            if QolsysFanMode[fan_mode] not in service.fan_modes:
                 await self._handle_error("operation_not_supported_by_service", data, "ThermostatService")
                 return
 
@@ -824,33 +850,34 @@ class MqttBridgeClient:
         await self._send_success(data)
 
     async def _cmd_arm_stay(self, partition: QolsysPartition, data: dict[str, Any]) -> None:
-        user_code: str = data.get("user_code", "")
-        exit_delay: bool = data.get("exit_delay", True)
-        exit_sounds: bool = data.get("exit_sounds", True)
-        instant_arm: bool = data.get("instant_arm", False)
-        await self._bridge._controller.commands.panel.arm(
-            partition.id, PartitionArmingType.ARM_STAY, user_code, exit_delay, exit_sounds, instant_arm
-        )
-        await self._send_success(data)
+        await self._arm(partition, PartitionArmingType.ARM_STAY, data)
 
     async def _cmd_arm_away(self, partition: QolsysPartition, data: dict[str, Any]) -> None:
-        user_code: str = data.get("user_code", "")
-        exit_delay: bool = data.get("exit_delay", True)
-        exit_sounds: bool = data.get("exit_sounds", True)
-        instant_arm: bool = data.get("instant_arm", False)
-        await self._bridge._controller.commands.panel.arm(
-            partition.id, PartitionArmingType.ARM_AWAY, user_code, exit_delay, exit_sounds, instant_arm
-        )
-        await self._send_success(data)
+        await self._arm(partition, PartitionArmingType.ARM_AWAY, data)
 
     async def _cmd_arm_night(self, partition: QolsysPartition, data: dict[str, Any]) -> None:
+        await self._arm(partition, PartitionArmingType.ARM_NIGHT, data)
+
+    async def _arm(self, partition: QolsysPartition, arming_type: PartitionArmingType, data: dict[str, Any]) -> None:
         user_code: str = data.get("user_code", "")
-        exit_delay: bool = data.get("exit_delay", True)
         exit_sounds: bool = data.get("exit_sounds", True)
         instant_arm: bool = data.get("instant_arm", False)
-        await self._bridge._controller.commands.panel.arm(
-            partition.id, PartitionArmingType.ARM_NIGHT, user_code, exit_delay, exit_sounds, instant_arm
-        )
+        entry_delay: bool = data.get("entry_delay", True)
+        force_arm: bool = data.get("force_arm", False)
+        try:
+            await self._bridge._controller.commands.panel.arm(
+                partition.id,
+                arming_type,
+                user_code=user_code,
+                exit_sounds=exit_sounds,
+                instant_arm=instant_arm,
+                entry_delay=entry_delay,
+                force_arm=force_arm,
+            )
+        except QolsysZoneBypassError as err:
+            LOGGER.error("MQTT Bridge Client - %s failed, open zones cannot be bypassed: %s", arming_type.name, err.zones)
+            await self._handle_error("zone_bypass_error", data, zones=err.zones)
+            return
         await self._send_success(data)
 
     async def _cmd_trigger_police_emergency_silent(self, partition: QolsysPartition, data: dict[str, Any]) -> None:
