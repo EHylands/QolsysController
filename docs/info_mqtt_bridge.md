@@ -201,6 +201,8 @@ ARM_AWAY COMMAND:
   "partition_id": 0,
   "user_code": "1234",
   "exit_sounds":false,
+  "entry_delay": true,
+  "force_arm": false,
   "version": 1
 }
 ```
@@ -213,9 +215,10 @@ ARM_STAY COMMAND
   "response_topic": "per_client_unique_response_topic",
   "partition_id": 0,
   "user_code": "1234",
-  "exit_delay": true,
   "exit_sounds":false,
   "instant_arm": false,
+  "entry_delay": true,
+  "force_arm": false,
   "version": 1
 }
 ```
@@ -229,6 +232,8 @@ ARM_NIGHT COMMAND:
   "partition_id": 0,
   "user_code": "1234",
   "exit_sounds":false,
+  "entry_delay": true,
+  "force_arm": false,
   "version": 1
 }
 ```
@@ -307,7 +312,11 @@ Error response:
 }
  ```
 
- `error` in -> ['invalid_partition_id', 'invalid_partition_command']
+ `error` in -> ['invalid_partition_id', 'invalid_partition_command', 'zone_bypass_error']
+
+`entry_delay` (optional, default `true`) applies to `ARM_AWAY`, `ARM_STAY` and `ARM_NIGHT`. Set it to `false` to arm with no entry delay, so entry/exit zones trigger the alarm immediately.
+
+`force_arm` (optional, default `false`) applies to `ARM_AWAY`, `ARM_STAY` and `ARM_NIGHT`. Open zones that can be bypassed are normally bypassed only when the panel's auto bypass setting is enabled. When auto bypass is disabled, the arm command fails with `zone_bypass_error`, and the error response lists the zone IDs that blocked arming in `open_zones` (for example `"open_zones": ["3", "7"]`). Set `force_arm` to `true` to bypass those open zones anyway, as the Alarm.com app does.
 
 
 ### Automation Device Commands
@@ -349,9 +358,12 @@ Error response:
   "UNLOCK",
   "COVER_OPEN",
   "COVER_CLOSE",
+  "COVER_STOP",
   "COVER_POSITION",
   "SIREN_ON",
   "SIREN_OFF",
+  "OUTLET_ON",
+  "OUTLET_OFF",
   "VALVE_OPEN",
   "VALVE_CLOSE",
   "VALVE_STOP",
@@ -362,7 +374,7 @@ Error response:
   "THERMOSTAT_COOL"
 ]
 
-`error` in -> ['invalid_automation_command', 'light_level_missing', 'cover_position_missing', 'valve_position_missing', 'operation_not_supported_by_service', 'endpoint_missing', 'automation_device_not_found', 'service_not_found']
+`error` in -> ['invalid_automation_command', 'light_level_missing', 'cover_position_missing', 'valve_position_missing', 'operation_not_supported_by_service', 'endpoint_missing', 'invalid_automation_device', 'service_not_found', 'invalid_virtual_node_id', 'invalid_thermostat_mode', 'invalid_thermostat_fan_mode', 'thermostat_temp_missing']
 
 ### Panel Commands
 
@@ -400,10 +412,10 @@ Error response:
 ```json
 {
    "success":false,
-   "error":"invalid_scene_id",
+   "error":"scene_id_missing",
    "command_id":"46707d92-02f4-4817-8116-a4c3b23e6266"
 }
  ```
 
-`error` in -> ['panel_speak_message_missing', 'invalid_scene_id']
+`error` in -> ['panel_speak_message_missing', 'scene_id_missing']
 
