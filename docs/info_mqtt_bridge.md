@@ -201,6 +201,7 @@ ARM_AWAY COMMAND:
   "partition_id": 0,
   "user_code": "1234",
   "exit_sounds":false,
+  "force_arm": false,
   "version": 1
 }
 ```
@@ -216,6 +217,7 @@ ARM_STAY COMMAND
   "exit_delay": true,
   "exit_sounds":false,
   "instant_arm": false,
+  "force_arm": false,
   "version": 1
 }
 ```
@@ -229,6 +231,7 @@ ARM_NIGHT COMMAND:
   "partition_id": 0,
   "user_code": "1234",
   "exit_sounds":false,
+  "force_arm": false,
   "version": 1
 }
 ```
@@ -307,7 +310,7 @@ Error response:
 }
  ```
 
- `error` in -> ['invalid_partition_id', 'invalid_partition_command']
+ `error` in -> ['invalid_partition_id', 'invalid_partition_command', 'zone_bypass_error']
 
 
 ### Automation Device Commands
