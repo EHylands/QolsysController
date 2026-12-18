@@ -22,6 +22,7 @@ from qolsys_controller.enum_qolsys import (
     QolsysHvacMode,
     QolsysNotification,
 )
+from qolsys_controller.errors import QolsysZoneBypassError
 from qolsys_controller.observable import Event
 from qolsys_controller.partition import QolsysPartition
 
@@ -596,6 +597,14 @@ class MqttBridgeClient:
                     "command_id": command_id,
                 }
 
+            case "zone_bypass_error":
+                 response_dict = {
+                     "success": False,
+                     "error": "zone_bypass_error",
+                     "error_msg": f"Partition Command - Failed to bypass open zones for {command} command",
+                     "command_id": command_id,
+                 }
+
         LOGGER.debug("MQTT Bridge Client - Publishing error response to topic %s: %s", response_topic, response_dict)
 
         if not self._client:
@@ -828,9 +837,14 @@ class MqttBridgeClient:
         exit_delay: bool = data.get("exit_delay", True)
         exit_sounds: bool = data.get("exit_sounds", True)
         instant_arm: bool = data.get("instant_arm", False)
-        await self._bridge._controller.commands.panel.arm(
-            partition.id, PartitionArmingType.ARM_STAY, user_code, exit_delay, exit_sounds, instant_arm
-        )
+        force_arm: bool = data.get("force_arm", False)
+        try:
+            await self._bridge._controller.commands.panel.arm(
+                partition.id, PartitionArmingType.ARM_STAY, user_code, exit_delay, exit_sounds, instant_arm, force_arm
+            )
+        except QolsysZoneBypassError:
+            await self._handle_error("zone_bypass_error", data)
+            return
         await self._send_success(data)
 
     async def _cmd_arm_away(self, partition: QolsysPartition, data: dict[str, Any]) -> None:
@@ -838,9 +852,14 @@ class MqttBridgeClient:
         exit_delay: bool = data.get("exit_delay", True)
         exit_sounds: bool = data.get("exit_sounds", True)
         instant_arm: bool = data.get("instant_arm", False)
-        await self._bridge._controller.commands.panel.arm(
-            partition.id, PartitionArmingType.ARM_AWAY, user_code, exit_delay, exit_sounds, instant_arm
-        )
+        force_arm: bool = data.get("force_arm", False)
+        try:
+            await self._bridge._controller.commands.panel.arm(
+                partition.id, PartitionArmingType.ARM_AWAY, user_code, exit_delay, exit_sounds, instant_arm, force_arm
+            )
+        except QolsysZoneBypassError:
+            await self._handle_error("zone_bypass_error", data)
+            return
         await self._send_success(data)
 
     async def _cmd_arm_night(self, partition: QolsysPartition, data: dict[str, Any]) -> None:
@@ -848,9 +867,14 @@ class MqttBridgeClient:
         exit_delay: bool = data.get("exit_delay", True)
         exit_sounds: bool = data.get("exit_sounds", True)
         instant_arm: bool = data.get("instant_arm", False)
-        await self._bridge._controller.commands.panel.arm(
-            partition.id, PartitionArmingType.ARM_NIGHT, user_code, exit_delay, exit_sounds, instant_arm
-        )
+        force_arm: bool = data.get("force_arm", False)
+        try:
+            await self._bridge._controller.commands.panel.arm(
+                partition.id, PartitionArmingType.ARM_NIGHT, user_code, exit_delay, exit_sounds, instant_arm, force_arm
+            )
+        except QolsysZoneBypassError:
+            await self._handle_error("zone_bypass_error", data)
+            return
         await self._send_success(data)
 
     async def _cmd_trigger_police_emergency_silent(self, partition: QolsysPartition, data: dict[str, Any]) -> None:
