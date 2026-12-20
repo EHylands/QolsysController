@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v1.16.0 (2026-12-20)
+
+### ✨ Features
+
+- Notify automation devices of live Z-Wave history rows
+  ([#139](https://github.com/EHylands/QolsysController/pull/139),
+  [`ca36631`](https://github.com/EHylands/QolsysController/commit/ca36631c4f1d15d25426e5c99145be74debae6df))
+
+
 ## v1.15.0 (2026-12-20)
 
 ### ✨ Features
