@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.15.0 (2026-12-20)
+
+### ✨ Features
+
+- Z-Wave notification service ([#135](https://github.com/EHylands/QolsysController/pull/135),
+  [`6f15aae`](https://github.com/EHylands/QolsysController/commit/6f15aaed02255409644a135be74f63633942ebb7))
+
+
 ## v1.14.1 (2026-12-18)
 
 ### 🐛 Bug Fixes
