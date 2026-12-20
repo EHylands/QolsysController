@@ -887,6 +887,12 @@ class QolsysPanel:
                             # ZDeviceHistoryContentProvider
                             case self.db.table_zwave_history.uri:
                                 self.db.table_zwave_history.insert(data=content_values)
+                                # Only live rows reach here; the startup database load must not replay old events
+                                automation_device = self._controller.state.automation_device(content_values.get("node_id", ""))
+                                if automation_device is not None:
+                                    automation_device.notify(
+                                        Event(QolsysNotification.AUTOMATION_HISTORY_EVENT, automation_device, content_values)
+                                    )
 
                             # Dashboard Message Content Provider
                             case self.db.table_dashboard_msgs.uri:
