@@ -1,5 +1,6 @@
 import logging
 import sqlite3
+from typing import Any
 
 from qolsys_controller.errors import QolsysSqlError
 
@@ -36,198 +37,119 @@ class QolsysTable:
         column_defs = [f"{primary_key} TEXT PRIMARY KEY"]
         column_defs += [f"{col} TEXT" for col in other_columns]
 
+        self._execute(f"CREATE TABLE {self._table} ({', '.join(column_defs)})")
+
+    def _execute(self, query: str, params: list[Any] | dict[str, Any] | None = None, **context: Any) -> None:
+        """Run and commit a write query. SQL errors are logged, and raised only if the table aborts on error."""
         try:
-            query: str = f"CREATE TABLE {self._table} ({', '.join(column_defs)})"
-            self._cursor.execute(query)
+            self._cursor.execute(query, params or [])
             self._db.commit()
 
         except sqlite3.Error as err:
-            error = QolsysSqlError(
-                {
-                    "table": self.table,
-                    "query": query,
-                    "columns": self._columns,
-                }
-            )
+            error = QolsysSqlError({"table": self.table, "query": query, "columns": self._columns, **context})
 
             if self._abort_on_error:
                 raise error from err
+
+    @staticmethod
+    def _selection_arguments(selection: str | None, selection_argument: list[str] | str | None) -> list[str]:
+        # selection: 'zone_id=?, partition_id=?'
+        # Firmware 4.4.1: selection_argument: '[3,1]'
+        # Firmware 4.6.1: selection_argument: ['3','1']
+
+        # Query has no ? , do not pass arguments
+        if not selection or "?" not in selection or selection_argument is None:
+            return []
+
+        # Firmware 4.4.1: selection_argument is sent as a string and needs to be converted to an array
+        if isinstance(selection_argument, str):
+            return [item.strip() for item in selection_argument.strip("[]").split(",")]
+
+        return selection_argument
 
     def clear(self) -> None:
-        try:
-            query = f"DELETE from {self.table}"
-            self._cursor.execute(query)
-            self._db.commit()
-
-        except sqlite3.Error as err:
-            error = QolsysSqlError(
-                {
-                    "table": self.table,
-                    "query": query,
-                    "columns": self._columns,
-                }
-            )
-
-            if self._abort_on_error:
-                raise error from err
+        self._execute(f"DELETE from {self.table}")
 
     def insert(self, data: dict[str, str]) -> None:
+        if not self._implemented and data is not None:
+            LOGGER.warning("New Table format: %s", self.uri)
+            LOGGER.warning("Table: %s", self.table)
+            LOGGER.warning(data)
+            LOGGER.warning("Please Report")
+            return
 
-        try:
-            if not self._implemented and data is not None:
-                LOGGER.warning("New Table format: %s", self.uri)
-                LOGGER.warning("Table: %s", self.table)
-                LOGGER.warning(data)
-                LOGGER.warning("Please Report")
-                return
+        # Select only known columns
+        full_data: dict[str, str | None] = {col: data.get(col, "") for col in self._columns}
 
-            # Select only known columns
-            full_data: dict[str, str | None] = {col: data.get(col, "") for col in self._columns}
+        # Rows without a key are stored with NULL, so they never collide with each other
+        primary_key = self._columns[0]
+        full_data[primary_key] = data.get(primary_key) or None
 
-            # Rows without a key are stored with NULL, so they never collide with each other
-            primary_key = self._columns[0]
-            full_data[primary_key] = data.get(primary_key) or None
+        new_columns = []
+        for key in data:
+            if key not in self._columns:
+                new_columns.append(key)
 
-            new_columns = []
-            for key in data:
-                if key not in self._columns:
-                    new_columns.append(key)
+        # Warn if new column found in iq2meid database
+        if new_columns and self._report_new_columns:
+            LOGGER.warning("New column found in iq2meid database")
+            LOGGER.warning("Table: %s", self.table)
+            LOGGER.warning("New Columns: %s", new_columns)
+            LOGGER.warning("Please Report")
 
-            # Warn if new column found in iq2meid database
-            if new_columns and self._report_new_columns:
-                LOGGER.warning("New column found in iq2meid database")
-                LOGGER.warning("Table: %s", self.table)
-                LOGGER.warning("New Columns: %s", new_columns)
-                LOGGER.warning("Please Report")
+        col_str = ", ".join(full_data.keys())
+        placeholder_str = ", ".join([f":{key}" for key in full_data])
 
-            col_str = ", ".join(full_data.keys())
-            placeholder_str = ", ".join([f":{key}" for key in full_data])
+        # If the row already exists, update only the columns received and keep the others
+        updates = ", ".join(f"{col} = excluded.{col}" for col in self._columns[1:] if col in data)
+        on_conflict = f"DO UPDATE SET {updates}" if updates else "DO NOTHING"
 
-            # If the row already exists, update only the columns received and keep the others
-            updates = ", ".join(f"{col} = excluded.{col}" for col in self._columns[1:] if col in data)
-            on_conflict = f"DO UPDATE SET {updates}" if updates else "DO NOTHING"
-
-            query = f"INSERT INTO {self.table} ({col_str}) VALUES ({placeholder_str}) ON CONFLICT({primary_key}) {on_conflict}"
-            self._cursor.execute(query, full_data)
-            self._db.commit()
-
-        except sqlite3.Error as err:
-            error = QolsysSqlError(
-                {
-                    "table": self.table,
-                    "query": query,
-                    "columns": self._columns,
-                }
-            )
-
-            if self._abort_on_error:
-                raise error from err
+        query = f"INSERT INTO {self.table} ({col_str}) VALUES ({placeholder_str}) ON CONFLICT({primary_key}) {on_conflict}"
+        self._execute(query, full_data)
 
     def update(
         self, selection: str | None, selection_argument: list[str] | str | None, content_value: dict[str, str] | None
     ) -> None:
-        # selection: 'zone_id=?, partition_id=?'
-        # Firmware 4.4.1: selection_argument: '[3,1]'
-        # Firmware 4.6.1: selection_argument: ['3','1']
+        full_data = {}
+        new_columns = []
 
-        # Firmware 4.4.1: selection_argument is sent as a string and needs to be converted to an array
-        if isinstance(selection_argument, str):
-            selection_argument = selection_argument.strip("[]")
-            selection_argument = [item.strip() for item in selection_argument.split(",")]
+        # Separate valid and unknown columns
+        if content_value is not None:
+            for key, value in content_value.items():
+                if key in self._columns:
+                    full_data[key] = value
+                else:
+                    new_columns.append(key)
 
-        if selection_argument is None:
-            selection_argument = []
+        # Warn for unknown columns
+        if new_columns and self._report_new_columns:
+            LOGGER.warning("New column found in iq2meid database")
+            LOGGER.warning("Table: %s", self.table)
+            LOGGER.warning("New Columns: %s", new_columns)
+            LOGGER.warning("Please Report")
 
-        try:
-            full_data = {}
-            new_columns = []
+        if not full_data:
+            LOGGER.debug("Table %s: update without any known column, skipping", self.table)
+            return
 
-            # Separate valid and unknown columns
-            if content_value is not None:
-                for key, value in content_value.items():
-                    if key in self._columns:
-                        full_data[key] = value
-                    else:
-                        new_columns.append(key)
+        set_clause = ", ".join([f"{key} = ?" for key in full_data])
+        set_values = list(full_data.values())
 
-            # Warn for unknown columns
-            if new_columns and self._report_new_columns:
-                LOGGER.warning("New column found in iq2meid database")
-                LOGGER.warning("Table: %s", self.table)
-                LOGGER.warning("New Columns: %s", new_columns)
-                LOGGER.warning("Please Report")
+        query = f"UPDATE {self.table} SET {set_clause}"
+        if selection:
+            query += f" WHERE {selection}"
 
-            if not full_data:
-                LOGGER.debug("Table %s: update without any known column, skipping", self.table)
-                return
-
-            set_clause = ", ".join([f"{key} = ?" for key in full_data])
-            set_values = list(full_data.values())
-
-            if selection:
-                query = f"UPDATE {self.table} SET {set_clause} WHERE {selection}"
-                # Query has no ? , do not pass arguments
-                params = set_values + (selection_argument if "?" in selection else [])
-            else:
-                query = f"UPDATE {self.table} SET {set_clause}"
-                params = set_values
-
-            self._cursor.execute(query, params)
-            self._db.commit()
-
-        except sqlite3.Error as err:
-            error = QolsysSqlError(
-                {
-                    "table": self.table,
-                    "query": query,
-                    "columns": self._columns,
-                    "content_value": content_value,
-                    "selection": selection,
-                    "selection_argument": selection_argument,
-                }
-            )
-
-            if self._abort_on_error:
-                raise error from err
+        arguments = self._selection_arguments(selection, selection_argument)
+        self._execute(
+            query, set_values + arguments, content_value=content_value, selection=selection, selection_argument=arguments
+        )
 
     def delete(self, selection: str | None, selection_argument: list[str] | str | None) -> None:
-        # selection: 'zone_id=?, partition_id=?'
-        # Firmware 4.4.1: selection_argument: '[3,1]'
-        # Firmware 4.6.1: selection_argument: ['3','1']
+        if not selection:
+            self.clear()
+            return
 
-        # Firmware 4.4.1: selection_argument is sent as a string and needs to be converted to an array
-        if type(selection_argument) is str:
-            selection_argument = selection_argument.strip("[]")
-            selection_argument = [item.strip() for item in selection_argument.split(",")]
-
-        if selection_argument is None:
-            selection_argument = []
-
-        try:
-            if selection:
-                query = f"DELETE FROM {self.table} WHERE {selection}"
-
-                if "?" in selection:
-                    # Query expects parameters → must pass the list
-                    self._cursor.execute(query, selection_argument)
-                else:
-                    # Query has no ? , do not pass arguments
-                    self._cursor.execute(query)
-            else:
-                self.clear()
-
-            self._db.commit()
-
-        except sqlite3.Error as err:
-            error = QolsysSqlError(
-                {
-                    "table": self.table,
-                    "query": query,
-                    "columns": self._columns,
-                    "selection": selection,
-                    "selection_argument": selection_argument,
-                }
-            )
-
-            if self._abort_on_error:
-                raise error from err
+        arguments = self._selection_arguments(selection, selection_argument)
+        self._execute(
+            f"DELETE FROM {self.table} WHERE {selection}", arguments, selection=selection, selection_argument=arguments
+        )
