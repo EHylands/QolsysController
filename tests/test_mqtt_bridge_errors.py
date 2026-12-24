@@ -12,6 +12,7 @@ import aiomqtt
 import pytest
 
 from qolsys_controller.controller import QolsysController
+from qolsys_controller.enum_qolsys import ControllerState
 from qolsys_controller.errors import QolsysMqttError, QolsysOperationTimeoutError
 from qolsys_controller.mqtt_bridge.bridge import MqttBridge
 from qolsys_controller.mqtt_bridge.client import MqttBridgeClient
@@ -26,6 +27,7 @@ class Bridge:
 
     def __init__(self) -> None:
         self.controller = QolsysController()
+        self.controller._controller_state = ControllerState.CONNECTED
         self.controller.settings.check_user_code_on_disarm = True
         db = self.controller.panel.db
         row = {"_id": "1", "partition_id": "0", "name": "Home"}
@@ -78,7 +80,7 @@ async def test_wrong_user_code_is_answered(bridge: Bridge, caplog: pytest.LogCap
     ("exception", "error"),
     [
         (QolsysOperationTimeoutError(), "panel_timeout"),
-        (QolsysMqttError(), "command_failed"),
+        (QolsysMqttError(), "panel_disconnected"),
         (ValueError("unexpected"), "command_failed"),
     ],
 )

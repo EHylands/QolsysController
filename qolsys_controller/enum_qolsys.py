@@ -123,6 +123,7 @@ class PartitionError(StrEnum):
     USER_CODE_ERROR = "user_code_error"
     ZONE_BYPASS_ERROR = "zone_bypass_error"
     PANEL_TIMEOUT = "panel_timeout"
+    PANEL_DISCONNECTED = "panel_disconnected"
     UNKNOWN = "UNKNOWN"
 
 

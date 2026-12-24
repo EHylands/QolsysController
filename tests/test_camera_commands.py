@@ -14,7 +14,7 @@ import pytest
 from qolsys_controller.commands.camera import CameraCommands
 from qolsys_controller.commands.panel import PanelCommands
 from qolsys_controller.enum_qolsys import PhotoDirectory
-from qolsys_controller.errors import QolsysOperationError, QolsysSnapshotError
+from qolsys_controller.errors import QolsysMqttError, QolsysOperationError, QolsysSnapshotError
 from qolsys_controller.media_picture import QolsysPicture
 from qolsys_controller.mqtt_command import MQTTCommand
 
@@ -315,3 +315,32 @@ async def test_cleanup_snapshot_rejects_arbitrary_selection() -> None:
     with pytest.raises(ValueError):
         await camera.cleanup_snapshot("x' OR '1'='1")
     assert not commands
+
+
+@pytest.mark.parametrize("lost_during_cleanup", [False, True])
+async def test_connection_lost_during_snapshot(lost_during_cleanup: bool) -> None:
+    jpeg = b"\xff\xd8snapshot\xff\xd9"
+    request_id = ""
+
+    def respond(payload: dict[str, Any]) -> dict[str, Any]:
+        nonlocal request_id
+        if payload["eventName"] == "ipcCall":
+            if lost_during_cleanup == (payload["ipcTransactionID"] == 7):
+                raise QolsysMqttError("Not connected to the panel")
+            return {"responseStatus": "success"}
+        if payload["eventName"] == "photoFrameImageDownloadRequest":
+            return {"photoFrameImageString": base64.b64encode(jpeg).decode()}
+        if payload["dbOperation"] == "insert":
+            request_id = payload["contentValues"]["request_id"]
+            return {"responseStatus": "success", "longValue": "1"}
+        return {"responseStatus": "success", "resultSet": [{"name": request_id + "_1.jpg"}]}
+
+    camera, _ = make_camera(respond)
+    if lost_during_cleanup:
+        snapshot = await camera.capture_snapshot()
+        assert snapshot.data == jpeg
+        assert snapshot.retained_on_panel
+    else:
+        with pytest.raises(QolsysSnapshotError) as raised:
+            await camera.capture_snapshot()
+        assert raised.value.request_id == request_id

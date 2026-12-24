@@ -5,7 +5,7 @@ import logging
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from qolsys_controller.errors import QolsysOperationTimeoutError, QolsysUserCodeError, QolsysZoneBypassError
+from qolsys_controller.errors import QolsysMqttError, QolsysOperationTimeoutError, QolsysUserCodeError, QolsysZoneBypassError
 
 from .enum_qolsys import (
     PartitionAlarmState,
@@ -179,6 +179,11 @@ class QolsysPartition(QolsysObservable):
             self.last_error = PartitionError.PANEL_TIMEOUT
             raise err
 
+        except QolsysMqttError as err:
+            LOGGER.debug("MQTT: arm command error - panel disconnected")
+            self.last_error = PartitionError.PANEL_DISCONNECTED
+            raise err
+
     async def disarm(self, user_code: str = "") -> None:
         try:
             self.last_error = PartitionError.NONE
@@ -192,6 +197,11 @@ class QolsysPartition(QolsysObservable):
         except QolsysOperationTimeoutError as err:
             LOGGER.debug("MQTT: disarm command error - operation timed out")
             self.last_error = PartitionError.PANEL_TIMEOUT
+            raise err
+
+        except QolsysMqttError as err:
+            LOGGER.debug("MQTT: disarm command error - panel disconnected")
+            self.last_error = PartitionError.PANEL_DISCONNECTED
             raise err
 
     # -----------------------------

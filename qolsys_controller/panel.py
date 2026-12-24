@@ -466,6 +466,7 @@ class QolsysPanel:
 
             case "primaryDisconnect":
                 LOGGER.info("Main Panel Disconnect")
+                self._controller.panel_disconnected.set()
 
             case "chime":
                 LOGGER.debug("Chime Event: %s", json.dumps(data))

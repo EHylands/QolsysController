@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from qolsys_controller.enum_qolsys import PhotoDirectory
-from qolsys_controller.errors import QolsysOperationError, QolsysSnapshotError
+from qolsys_controller.errors import QolsysMqttError, QolsysOperationError, QolsysSnapshotError
 from qolsys_controller.media_picture import QolsysPicture
 
 if TYPE_CHECKING:
@@ -170,7 +170,7 @@ class CameraCommands:
 
             except TimeoutError as error:
                 raise QolsysSnapshotError("Snapshot timed out", request_id) from error
-            except QolsysOperationError as error:
+            except (QolsysOperationError, QolsysMqttError) as error:
                 raise QolsysSnapshotError(str(error), request_id) from error
             if retain_on_panel:
                 snapshot = QolsysPicture(data=jpeg, request_id=request_id, filename=filename, retained_on_panel=True)
@@ -178,7 +178,7 @@ class CameraCommands:
                 try:
                     await self._cleanup_capture(request_id, filename)
                     snapshot = QolsysPicture(data=jpeg, request_id=request_id, filename=filename, retained_on_panel=False)
-                except QolsysOperationError:
+                except (QolsysOperationError, QolsysMqttError):
                     LOGGER.warning("Snapshot %s was downloaded, but its panel copy remains", request_id, exc_info=True)
                     snapshot = QolsysPicture(data=jpeg, request_id=request_id, filename=filename, retained_on_panel=True)
 

@@ -25,6 +25,7 @@ from qolsys_controller.enum_qolsys import (
 from qolsys_controller.errors import (
     CommandExecutionError,
     QolsysError,
+    QolsysMqttError,
     QolsysOperationTimeoutError,
     QolsysUserCodeError,
     QolsysZoneBypassError,
@@ -204,6 +205,8 @@ class MqttBridgeClient:
                 error = "invalid_user_code"
             case QolsysOperationTimeoutError():
                 error = "panel_timeout"
+            case QolsysMqttError():
+                error = "panel_disconnected"
             case CommandExecutionError():
                 error = "command_refused"
             case _:
@@ -557,6 +560,13 @@ class MqttBridgeClient:
                     "success": False,
                     "error": "panel_timeout",
                     "error_msg": f"{command} failed: no response from the panel",
+                    "command_id": command_id,
+                }
+            case "panel_disconnected":
+                response_dict = {
+                    "success": False,
+                    "error": "panel_disconnected",
+                    "error_msg": f"{command} failed: not connected to the panel",
                     "command_id": command_id,
                 }
             case "command_refused":
