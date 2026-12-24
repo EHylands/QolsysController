@@ -102,3 +102,19 @@ async def test_full_sync_removes_deleted_rows() -> None:
     await panel.load_database([{"uri": uri, "resultSet": rows[:1]}])
 
     assert [zone.zone_id for zone in panel._controller.state.zones] == ["1"]
+
+
+def test_column_name_with_spaces(db: QolsysDB) -> None:
+    column = "History Bypass Event"
+
+    def rows() -> list[tuple[str, str]]:
+        return db.cursor.execute(f'SELECT device, "{column}" FROM history').fetchall()
+
+    db.table_history.insert({"_id": "1", "device": "Door", column: "a"})
+    assert rows() == [("Door", "a")]
+
+    db.table_history.insert({"_id": "1", column: "b"})
+    assert rows() == [("Door", "b")]
+
+    db.table_history.update("_id=?", ["1"], {column: "c"})
+    assert rows() == [("Door", "c")]

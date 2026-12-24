@@ -3,7 +3,9 @@ from __future__ import annotations
 import base64
 import json
 import logging
+from collections.abc import Callable
 from datetime import datetime, timezone
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from qolsys_controller.automation.device import QolsysAutomationDevice
@@ -41,10 +43,6 @@ class QolsysPanel:
     def __init__(self, controller: QolsysController) -> None:
         self._controller = controller
         self._db = QolsysDB()
-
-        # Partition settings
-        self.settings_partition = ["SYSTEM_STATUS", "EXIT_SOUNDS", "ENTRY_DELAYS", "SYSTEM_STATUS_CHANGED_TIME"]
-        self.state_partition = ["ALARM_STATE", "QUICK_EXIT_STATE"]
 
         # Panel settings
         self.settings_panel = [
@@ -91,6 +89,49 @@ class QolsysPanel:
             "PANEL_VOLUME",
             "IP_CAMERA_LIST",
         ]
+
+        # What to do after a live database change, for every known table uri: reaction(operation, values)
+        self._reactions: dict[str, Callable[[str, dict[str, Any]], None]] = {
+            self.db.table_alarmedsensor.uri: self._on_alarmed_sensor,
+            self.db.table_automation.uri: self._on_automation,
+            self.db.table_country_locale.uri: self._on_no_action,
+            self.db.table_dashboard_msgs.uri: self._on_no_action,
+            self.db.table_dimmer.uri: self._on_automation_table,
+            self.db.table_doorlock.uri: self._on_automation_table,
+            self.db.table_eu_event.uri: self._on_no_action,
+            self.db.table_heat_map.uri: self._on_no_action,
+            self.db.table_history.uri: self._on_no_action,
+            self.db.table_iqremotesettings.uri: self._on_no_action,
+            self.db.table_iqrouter_network_config.uri: self._on_no_action,
+            self.db.table_iqrouter_user_device.uri: self._on_no_action,
+            self.db.table_master_slave.uri: self._on_no_action,
+            self.db.table_partition.uri: self._on_partition,
+            self.db.table_powerg_device.uri: self._on_powerg_device,
+            self.db.table_sensor.uri: self._on_sensor,
+            self.db.table_sensor_group.uri: self._on_no_action,
+            self.db.table_smartsocket.uri: self._on_no_action,
+            self.db.table_qolsyssettings.uri: self._on_setting,
+            self.db.table_scene.uri: self._on_scene,
+            self.db.table_state.uri: self._on_state,
+            self.db.table_tcc.uri: self._on_no_action,
+            self.db.table_thermostat.uri: self._on_automation_table,
+            self.db.table_trouble_conditions.uri: self._on_no_action,
+            self.db.table_user.uri: self._on_no_action,
+            self.db.table_virtual_device.uri: self._on_virtual_device,
+            self.db.table_weather.uri: self._on_weather,
+            self.db.table_zigbee_device.uri: self._on_no_action,
+            self.db.table_zwave_association_goup.uri: self._on_no_action,
+            self.db.table_zwave_history.uri: self._on_zwave_history,
+            self.db.table_zwave_node.uri: self._on_zwave_node,
+            self.db.table_zwave_other.uri: self._on_automation_table,
+            self.db.table_pgm_outputs.uri: self._on_no_action,
+            self.db.table_output_rules.uri: self._on_no_action,
+            self.db.table_shades.uri: self._on_no_action,
+            self.db.table_nest_device.uri: self._on_no_action,
+            self.db.table_yale_auth_ids.uri: self._on_no_action,
+            self.db.table_ime_data.uri: self._on_no_action,
+            self.db.table_camera_request.uri: self._on_no_action,
+        }
 
         self._users: list[QolsysUser] = []
         self._unique_id: str = ""
@@ -416,10 +457,8 @@ class QolsysPanel:
             automation_device.update_raw(bytes.fromhex(payload))
 
     # Parse panel update to database
-    def parse_iq2meid_message(self, data: dict[str, Any]) -> None:  # noqa: C901, PLR0912, PLR0915
+    def parse_iq2meid_message(self, data: dict[str, Any]) -> None:
         eventName = data.get("eventName")
-        dbOperation = data.get("dbOperation", "")
-        uri = data.get("uri")
 
         match eventName:
             case "stopScreenCapture":
@@ -442,503 +481,216 @@ class QolsysPanel:
                     camera.update_event(data)
 
             case "dbChanged":
-                match dbOperation:
-                    case "update":
-                        content_values = data.get("contentValues", "")
-                        selection = data.get("selection")
-                        selection_argument = data.get("selectionArgs")
+                self._parse_db_changed(data)
 
-                        match uri:
-                            # Update Settings Content Provider
-                            case self.db.table_qolsyssettings.uri:
-                                name = content_values.get("name", "")
-                                new_value = content_values.get("value", "")
-                                old_value = self.db.get_setting_panel(name)
-                                self.db.table_qolsyssettings.update(selection, selection_argument, content_values)
-
-                                # Update Panel Settings - Send notification if settings ha changed
-                                if name in self.settings_panel and old_value != new_value:
-                                    LOGGER.debug("Panel Setting - %s: %s", name, new_value)
-                                    self._controller.state.notify(
-                                        Event(QolsysNotification.PANEL_SETTINGS_UPDATE, self, self.to_event_dict())
-                                    )
-
-                                # Update Partition setting - Send notification if setting has changed
-                                if name in self.settings_partition:
-                                    partition_id = content_values.get("partition_id", "")
-                                    partition = self._controller.state.partition(partition_id)
-                                    if partition is not None:
-                                        match name:
-                                            case "SYSTEM_STATUS":
-                                                try:
-                                                    partition.system_status = PartitionSystemStatus(new_value)
-                                                except ValueError:
-                                                    LOGGER.error(
-                                                        "Partition%s (%s) - unknown SYSTEM_STATUS: %s",
-                                                        partition.id,
-                                                        partition.name,
-                                                        new_value,
-                                                    )
-                                                    partition.system_status = PartitionSystemStatus.UNKNOWN
-                                            case "SYSTEM_STATUS_CHANGED_TIME":
-                                                partition.system_status_changed_time = new_value
-                                            case "EXIT_SOUNDS":
-                                                partition.exit_sounds = new_value
-                                            case "ENTRY_DELAYS":
-                                                partition.entry_delays = new_value
-
-                            # Update Sensor Content Provider
-                            case self.db.table_sensor.uri:
-                                self.db.table_sensor.update(selection, selection_argument, content_values)
-                                zoneid = content_values.get("zoneid", "")
-                                zone = self._controller.state.zone(zone_id=zoneid)
-                                if zone is not None:
-                                    zone.update(content_values)
-
-                            # Update State
-                            case self.db.table_state.uri:
-                                name = content_values.get("name", "")
-                                new_value = content_values.get("value", "")
-                                partition_id = content_values.get("partition_id", "")
-                                self.db.table_state.update(selection, selection_argument, content_values)
-
-                                if name in self.state_partition:
-                                    partition = self._controller.state.partition(partition_id)
-                                    if partition is not None:
-                                        match name:
-                                            case "ALARM_STATE":
-                                                try:
-                                                    partition.alarm_state = PartitionAlarmState(new_value)
-                                                except ValueError:
-                                                    LOGGER.error(
-                                                        "Partition%s (%s) - unknown ALARM_STATE: %s",
-                                                        partition.id,
-                                                        partition.name,
-                                                        new_value,
-                                                    )
-                                                    partition.alarm_state = PartitionAlarmState.UNKNOWN
-                                            case "QUICK_EXIT_STATE":
-                                                delay = 0
-                                                start_time = 0
-                                                extra = content_values.get("extraparams", "")
-                                                if extra:
-                                                    try:
-                                                        extra_json = json.loads(extra)
-                                                        delay = int(extra_json.get("delayPageTime", 0) or 0)
-                                                        start_time = int(extra_json.get("stateChangeTime", 0) or 0)
-                                                    except (ValueError, TypeError, json.JSONDecodeError):
-                                                        pass
-                                                try:
-                                                    partition.quick_exit_state = PartitionQuickExitState(new_value)
-                                                    partition.quick_exit_delay = delay
-                                                    partition.quick_exit_start_time = start_time
-                                                except ValueError:
-                                                    LOGGER.error(
-                                                        "Partition%s (%s) - Invalid quick_exit_state: %s",
-                                                        partition._id,
-                                                        partition._name,
-                                                        new_value,
-                                                    )
-
-                            # Update heat_map
-                            case self.db.table_heat_map.uri:
-                                self.db.table_heat_map.update(selection, selection_argument, content_values)
-
-                            # Update master_slave
-                            case self.db.table_master_slave.uri:
-                                self.db.table_master_slave.update(selection, selection_argument, content_values)
-
-                            # Update dashboard_msgs
-                            case self.db.table_dashboard_msgs.uri:
-                                self.db.table_dashboard_msgs.update(selection, selection_argument, content_values)
-
-                            # Update PartitionContentProvider
-                            case self.db.table_partition.uri:
-                                self.db.table_partition.update(selection, selection_argument, content_values)
-                                partition_id = content_values.get("partition_id", "")
-                                partition = self._controller.state.partition(partition_id)
-                                if partition is not None:
-                                    partition.update_partition(content_values)
-
-                            # Update History Content Provider
-                            case self.db.table_history.uri:
-                                self.db.table_history.update(selection, selection_argument, content_values)
-
-                            # Update DimmerLightsContentProvider
-                            case self.db.table_dimmer.uri:
-                                self.db.table_dimmer.update(selection, selection_argument, content_values)
-                                node_id = content_values.get("node_id", "")
-
-                            # Update Thermostat Content Provider
-                            case self.db.table_thermostat.uri:
-                                self.db.table_thermostat.update(selection, selection_argument, content_values)
-                                node_id = content_values.get("node_id", "")
-
-                            # Update DoorLockContentProvider
-                            case self.db.table_doorlock.uri:
-                                self.db.table_doorlock.update(selection, selection_argument, content_values)
-                                node_id = content_values.get("node_id", "")
-
-                            # Update ZwaveContentProvider
-                            case self.db.table_zwave_node.uri:
-                                self.db.table_zwave_node.update(selection, selection_argument, content_values)
-                                node_id = content_values.get("node_id", "")
-
-                                # Update Automation Device if exist
-                                automation_device = self._controller.state.automation_device(node_id)
-                                if isinstance(automation_device, QolsysAutomationDeviceZwave):
-                                    automation_device.update_zwave_device(content_values)
-
-                            # Update Z-Wave History Content Provier
-                            case self.db.table_zwave_history.uri:
-                                self.db.table_zwave_history.update(selection, selection_argument, content_values)
-
-                            # Update AutomationDeviceContentProvider
-                            case self.db.table_automation.uri:
-                                self.db.table_automation.update(selection, selection_argument, content_values)
-                                virtual_node_id = content_values.get("virtual_node_id", "")
-                                automation_device = self._controller.state.automation_device(virtual_node_id)
-                                if automation_device is not None:
-                                    automation_device.update_automation_device(content_values)
-
-                            # Update Alarmed Sensor Content Provider
-                            case self.db.table_alarmedsensor.uri:
-                                self.db.table_alarmedsensor.update(selection, selection_argument, content_values)
-
-                            # Update IQ Remote Settings Content Provider
-                            case self.db.table_iqremotesettings.uri:
-                                self.db.table_iqremotesettings.update(selection, selection_argument, content_values)
-
-                            # Update Scene Content Provider
-                            case self.db.table_scene.uri:
-                                self.db.table_scene.update(selection, selection_argument, content_values)
-                                scene_id = content_values.get("scene_id", "")
-                                scene = self._controller.state.scene(scene_id)
-                                if scene is not None and isinstance(scene, QolsysScene):
-                                    scene.update(content_values)
-
-                            # Update Trouble Conditions
-                            case self.db.table_trouble_conditions.uri:
-                                self.db.table_trouble_conditions.update(selection, selection_argument, content_values)
-
-                            # Update EU_EVENT:
-                            case self.db.table_eu_event.uri:
-                                self.db.table_eu_event.update(selection, selection_argument, content_values)
-
-                            # Update PowerG Device
-                            case self.db.table_powerg_device.uri:
-                                self.db.table_powerg_device.update(selection, selection_argument, content_values)
-                                short_id = content_values.get("shortID", "")
-                                zone = self._controller.state.zone_from_short_id(short_id)
-                                if zone is not None:
-                                    zone.update_powerg(content_values)
-
-                            # Update Weather
-                            case self.db.table_weather.uri:
-                                self.db.table_weather.update(selection, selection_argument, content_values)
-                                self._controller.state.sync_weather_data(self.get_weather_from_db())
-
-                            # Update Zwave Association Group
-                            case self.db.table_zwave_association_goup.uri:
-                                self.db.table_zwave_association_goup.update(selection, selection_argument, content_values)
-
-                            # Update Zwave Other
-                            case self.db.table_zwave_other.uri:
-                                self.db.table_zwave_other.update(selection, selection_argument, content_values)
-
-                            # Country Locale
-                            case self.db.table_country_locale.uri:
-                                self.db.table_country_locale.update(selection, selection_argument, content_values)
-
-                            # Virtual device
-                            case self.db.table_virtual_device.uri:
-                                self.db.table_virtual_device.update(selection, selection_argument, content_values)
-
-                                # Update ADC devices in automation devices list
-                                virtual_node_id = content_values.get("device_id", "")
-                                automation_device = self._controller.state.automation_device(virtual_node_id)
-                                if isinstance(automation_device, QolsysAutomationDeviceADC):
-                                    automation_device.update_adc_device(content_values)
-
-                            # Output Rules
-                            case self.db.table_output_rules.uri:
-                                self.db.table_output_rules.update(selection, selection_argument, content_values)
-
-                            case _:
-                                LOGGER.debug("iq2meid updating unknow uri:%s", uri)
-                                LOGGER.debug(data)
-
-                    case "delete":
-                        selection = data.get("selection")
-                        selection_argument = data.get("selectionArgs")
-
-                        match uri:
-                            case self.db.table_sensor.uri:
-                                self.db.table_sensor.delete(selection, selection_argument)
-                                self._controller.state.sync_zones_data(self.get_zones_from_db())
-
-                            case self.db.table_iqremotesettings.uri:
-                                self.db.table_iqremotesettings.delete(selection, selection_argument)
-
-                            case self.db.table_state.uri:
-                                self.db.table_state.delete(selection, selection_argument)
-
-                            case self.db.table_master_slave.uri:
-                                self.db.table_master_slave.delete(selection, selection_argument)
-
-                            case self.db.table_qolsyssettings.uri:
-                                self.db.table_qolsyssettings.delete(selection, selection_argument)
-
-                            case self.db.table_alarmedsensor.uri:
-                                self.db.table_alarmedsensor.delete(selection, selection_argument)
-                                self._controller.state.sync_partitions_data(self.get_partitions_from_db())
-
-                            case self.db.table_history.uri:
-                                self.db.table_history.delete(selection, selection_argument)
-
-                            case self.db.table_zwave_history.uri:
-                                self.db.table_zwave_history.delete(selection, selection_argument)
-
-                            case self.db.table_doorlock.uri:
-                                self.db.table_doorlock.delete(selection, selection_argument)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            case self.db.table_dimmer.uri:
-                                self.db.table_dimmer.delete(selection, selection_argument)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            case self.db.table_thermostat.uri:
-                                self.db.table_thermostat.delete(selection, selection_argument)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            case self.db.table_zwave_node.uri:
-                                self.db.table_zwave_node.delete(selection, selection_argument)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            case self.db.table_automation.uri:
-                                self.db.table_automation.delete(selection, selection_argument)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            case self.db.table_partition.uri:
-                                self.db.table_partition.delete(selection, selection_argument)
-                                self._controller.state.sync_partitions_data(self.get_partitions_from_db())
-
-                            case self.db.table_user.uri:
-                                self.db.table_user.delete(selection, selection_argument)
-
-                            case self.db.table_dashboard_msgs.uri:
-                                self.db.table_dashboard_msgs.delete(selection, selection_argument)
-
-                            case self.db.table_eu_event.uri:
-                                self.db.table_eu_event.delete(selection, selection_argument)
-
-                            case self.db.table_powerg_device.uri:
-                                self.db.table_powerg_device.delete(selection, selection_argument)
-
-                            case self.db.table_weather.uri:
-                                self.db.table_weather.delete(selection, selection_argument)
-                                self._controller.state.sync_weather_data(self.get_weather_from_db())
-
-                            case self.db.table_zwave_association_goup.uri:
-                                self.db.table_zwave_association_goup.delete(selection, selection_argument)
-
-                            case self.db.table_virtual_device.uri:
-                                self.db.table_virtual_device.delete(selection, selection_argument)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            case self.db.table_zwave_other.uri:
-                                self.db.table_zwave_other.delete(selection, selection_argument)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            case self.db.table_output_rules.uri:
-                                self.db.table_output_rules.delete(selection, selection_argument)
-
-                            case _:
-                                LOGGER.debug("iq2meid deleting unknown uri:%s", uri)
-                                LOGGER.debug(data)
-
-                    case "insert":
-                        content_values = data.get("contentValues", {})
-
-                        match uri:
-                            # Inser State Content Provider
-                            case self.db.table_state.uri:
-                                self.db.table_state.insert(data=content_values)
-
-                                name = content_values.get("name", "")
-                                new_value = content_values.get("value", "")
-                                if name in self.state_partition:
-                                    partition_id = content_values.get("partition_id", "")
-                                    partition = self._controller.state.partition(partition_id)
-                                    if partition is not None:
-                                        match name:
-                                            case "ALARM_STATE":
-                                                try:
-                                                    partition.alarm_state = PartitionAlarmState(new_value)
-                                                except ValueError:
-                                                    LOGGER.error(
-                                                        "Partition%s (%s) - unknown ALARM_STATE: %s",
-                                                        partition.id,
-                                                        partition.name,
-                                                        new_value,
-                                                    )
-                                                    partition.alarm_state = PartitionAlarmState.UNKNOWN
-
-                            # Inser Partition Content Provider
-                            case self.db.table_partition.uri:
-                                self.db.table_partition.insert(data=content_values)
-                                self._controller.state.sync_partitions_data(self.get_partitions_from_db())
-
-                            # Insert Settings Content Provider
-                            case self.db.table_qolsyssettings.uri:
-                                self.db.table_qolsyssettings.insert(data=content_values)
-                                # Update Partition setting - Send notification if setting has changed
-                                name = content_values.get("name", "")
-                                new_value = content_values.get("value", "")
-                                if name in self.settings_partition:
-                                    partition_id = content_values.get("partition_id", "")
-                                    partition = self._controller.state.partition(partition_id)
-                                    if partition is not None:
-                                        match name:
-                                            case "SYSTEM_STATUS":
-                                                try:
-                                                    partition.system_status = PartitionSystemStatus(new_value)
-                                                except ValueError:
-                                                    LOGGER.error(
-                                                        "Partition%s (%s) - unknown SYSTEM_STATUS: %s",
-                                                        partition.id,
-                                                        partition.name,
-                                                        new_value,
-                                                    )
-                                                    partition.system_status = PartitionSystemStatus.UNKNOWN
-                                            case "SYSTEM_STATUS_CHANGED_TIME":
-                                                partition.system_status_changed_time = new_value
-                                            case "EXIT_SOUNDS":
-                                                partition.exit_sounds = new_value
-                                            case "ENTRY_DELAYS":
-                                                partition.entry_delays = new_value
-
-                            # UserContentProvider
-                            case self.db.table_user.uri:
-                                self.db.table_user.insert(data=content_values)
-                                # No action needed
-
-                            # MasterSlave Content Provider
-                            case self.db.table_master_slave.uri:
-                                self.db.table_master_slave.insert(data=content_values)
-                                # No action needed
-
-                            # Automation Content Provider
-                            case self.db.table_automation.uri:
-                                self.db.table_automation.insert(content_values)
-                                # No action needed
-
-                            # Sensor Content Provider
-                            case self.db.table_sensor.uri:
-                                self.db.table_sensor.insert(data=content_values)
-                                self._controller.state.sync_zones_data(self.get_zones_from_db())
-
-                            # Door Lock Content Provider
-                            case self.db.table_doorlock.uri:
-                                self.db.table_doorlock.insert(data=content_values)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            # Dimmer Content Provider
-                            case self.db.table_dimmer.uri:
-                                self.db.table_dimmer.insert(data=content_values)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            # Thermostat Content Provider
-                            case self.db.table_thermostat.uri:
-                                self.db.table_thermostat.insert(data=content_values)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            # ZWave Node Content Provider
-                            case self.db.table_zwave_node.uri:
-                                self.db.table_zwave_node.insert(data=content_values)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            # HistoryContentProvider
-                            case self.db.table_history.uri:
-                                self.db.table_history.insert(data=content_values)
-
-                            # AlarmedSensorProvider
-                            case self.db.table_alarmedsensor.uri:
-                                partition_id = content_values.get("partition_id", "")
-                                self.db.table_alarmedsensor.insert(data=content_values)
-
-                                partition = self._controller.state.partition(partition_id)
-                                if partition is not None:
-                                    # Add new alarm type to partition
-                                    try:
-                                        partition.append_alarm_type([PartitionAlarmType(content_values.get("sgroup", ""))])
-                                    except ValueError:
-                                        LOGGER.error("PLEASE REPORT: Unknown alarm type: %s", content_values.get("sgroup", ""))
-                                        partition.append_alarm_type([PartitionAlarmType.EMPTY])
-
-                            # IQRemoteSettingsProvider
-                            case self.db.table_iqremotesettings.uri:
-                                self.db.table_iqremotesettings.insert(data=content_values)
-
-                            # HeatMapContentProvider
-                            case self.db.table_heat_map.uri:
-                                self.db.table_heat_map.insert(data=content_values)
-
-                            # ZDeviceHistoryContentProvider
-                            case self.db.table_zwave_history.uri:
-                                self.db.table_zwave_history.insert(data=content_values)
-                                # Only live rows reach here; the startup database load must not replay old events
-                                automation_device = self._controller.state.automation_device(content_values.get("node_id", ""))
-                                if automation_device is not None:
-                                    automation_device.notify(
-                                        Event(QolsysNotification.AUTOMATION_HISTORY_EVENT, automation_device, content_values)
-                                    )
-
-                            # Dashboard Message Content Provider
-                            case self.db.table_dashboard_msgs.uri:
-                                self.db.table_dashboard_msgs.insert(data=content_values)
-
-                            # EU_EVENT
-                            case self.db.table_eu_event.uri:
-                                self.db.table_eu_event.insert(data=content_values)
-
-                            # PowerG Device
-                            case self.db.table_powerg_device.uri:
-                                self.db.table_powerg_device.insert(data=content_values)
-
-                            # Weather
-                            case self.db.table_weather.uri:
-                                self.db.table_weather.insert(data=content_values)
-                                self._controller.state.sync_weather_data(self.get_weather_from_db())
-
-                            # ZWave Association Group
-                            case self.db.table_zwave_association_goup.uri:
-                                self.db.table_zwave_association_goup.insert(data=content_values)
-
-                            # Zwave Other
-                            case self.db.table_zwave_other.uri:
-                                self.db.table_zwave_other.insert(data=content_values)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            # Virtual Device
-                            case self.db.table_virtual_device.uri:
-                                self.db.table_virtual_device.insert(data=content_values)
-                                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-
-                            # Output Rules
-                            case self.db.table_output_rules.uri:
-                                self.db.table_output_rules.insert(data=content_values)
-
-                            case _:
-                                LOGGER.debug("iq2meid inserting unknow uri:%s", uri)
-                                LOGGER.debug(data)
-
-                    case _:
-                        LOGGER.debug("iq2meid - Unknow dboperation: %s", dbOperation)
-                        LOGGER.debug(data)
             case _:
                 LOGGER.debug("iq2meid - Unknow event: %s", eventName)
                 LOGGER.debug(data)
+
+    def _parse_db_changed(self, data: dict[str, Any]) -> None:
+        op = data.get("dbOperation", "")
+        uri = data.get("uri", "")
+        values = data.get("contentValues") or {}
+
+        table = self.db.get_table(uri)
+        if table is None:
+            LOGGER.debug("iq2meid unknown uri: %s", uri)
+            LOGGER.debug(data)
+            return
+
+        reaction = self._reactions.get(uri)
+        if table is self.db.table_qolsyssettings:
+            # Read the current setting before it is overwritten, to notify only on a real change
+            reaction = partial(self._on_setting, old=self.db.get_setting_panel(values.get("name", "")))
+
+        if table.apply(op, data) and reaction:
+            reaction(op, values)
+
+    def _on_no_action(self, op: str, values: dict[str, Any]) -> None:
+        # Only the database needs to be updated
+        match op:
+            case "insert":
+                pass
+            case "update":
+                pass
+            case "delete":
+                pass
+
+    def _on_setting(self, op: str, values: dict[str, Any], old: str = "") -> None:
+        name = values.get("name", "")
+        new_value = values.get("value", "")
+
+        match op:
+            case "insert":
+                self._update_partition_setting(values)
+            case "update":
+                # Update Panel Settings - Send notification if setting has changed
+                if name in self.settings_panel and old != new_value:
+                    LOGGER.debug("Panel Setting - %s: %s", name, new_value)
+                    self._controller.state.notify(Event(QolsysNotification.PANEL_SETTINGS_UPDATE, self, self.to_event_dict()))
+
+                self._update_partition_setting(values)
+            case "delete":
+                pass
+
+    def _update_partition_setting(self, values: dict[str, Any]) -> None:
+        new_value = values.get("value", "")
+        partition = self._controller.state.partition(values.get("partition_id", ""))
+        if partition is None:
+            return
+
+        match values.get("name", ""):
+            case "SYSTEM_STATUS":
+                try:
+                    partition.system_status = PartitionSystemStatus(new_value)
+                except ValueError:
+                    LOGGER.error("Partition%s (%s) - unknown SYSTEM_STATUS: %s", partition.id, partition.name, new_value)
+                    partition.system_status = PartitionSystemStatus.UNKNOWN
+            case "SYSTEM_STATUS_CHANGED_TIME":
+                partition.system_status_changed_time = new_value
+            case "EXIT_SOUNDS":
+                partition.exit_sounds = new_value
+            case "ENTRY_DELAYS":
+                partition.entry_delays = new_value
+
+    def _on_state(self, op: str, values: dict[str, Any]) -> None:
+        new_value = values.get("value", "")
+        partition = self._controller.state.partition(values.get("partition_id", ""))
+        if partition is None:
+            return
+
+        match op:
+            case "insert" | "update":
+                match values.get("name", ""):
+                    case "ALARM_STATE":
+                        try:
+                            partition.alarm_state = PartitionAlarmState(new_value)
+                        except ValueError:
+                            LOGGER.error("Partition%s (%s) - unknown ALARM_STATE: %s", partition.id, partition.name, new_value)
+                            partition.alarm_state = PartitionAlarmState.UNKNOWN
+                    case "QUICK_EXIT_STATE":
+                        delay = 0
+                        start_time = 0
+                        extra = values.get("extraparams", "")
+                        if extra:
+                            try:
+                                extra_json = json.loads(extra)
+                                delay = int(extra_json.get("delayPageTime", 0) or 0)
+                                start_time = int(extra_json.get("stateChangeTime", 0) or 0)
+                            except (ValueError, TypeError, json.JSONDecodeError):
+                                pass
+                        try:
+                            partition.quick_exit_state = PartitionQuickExitState(new_value)
+                            partition.quick_exit_delay = delay
+                            partition.quick_exit_start_time = start_time
+                        except ValueError:
+                            LOGGER.error(
+                                "Partition%s (%s) - Invalid quick_exit_state: %s", partition.id, partition.name, new_value
+                            )
+            case "delete":
+                pass
+
+    def _on_partition(self, op: str, values: dict[str, Any]) -> None:
+        match op:
+            case "insert" | "delete":
+                self._controller.state.sync_partitions_data(self.get_partitions_from_db())
+            case "update":
+                partition = self._controller.state.partition(values.get("partition_id", ""))
+                if partition is not None:
+                    partition.update_partition(values)
+
+    def _on_alarmed_sensor(self, op: str, values: dict[str, Any]) -> None:
+        match op:
+            case "insert":
+                partition = self._controller.state.partition(values.get("partition_id", ""))
+                if partition is not None:
+                    # Add new alarm type to partition
+                    try:
+                        partition.append_alarm_type([PartitionAlarmType(values.get("sgroup", ""))])
+                    except ValueError:
+                        LOGGER.error("PLEASE REPORT: Unknown alarm type: %s", values.get("sgroup", ""))
+                        partition.append_alarm_type([PartitionAlarmType.EMPTY])
+            case "update":
+                pass
+            case "delete":
+                self._controller.state.sync_partitions_data(self.get_partitions_from_db())
+
+    def _on_sensor(self, op: str, values: dict[str, Any]) -> None:
+        match op:
+            case "insert" | "delete":
+                self._controller.state.sync_zones_data(self.get_zones_from_db())
+            case "update":
+                zone = self._controller.state.zone(zone_id=values.get("zoneid", ""))
+                if zone is not None:
+                    zone.update(values)
+
+    def _on_powerg_device(self, op: str, values: dict[str, Any]) -> None:
+        match op:
+            case "insert" | "update":
+                zone = self._controller.state.zone_from_short_id(values.get("shortID", ""))
+                if zone is not None:
+                    zone.update_powerg(values)
+            case "delete":
+                pass
+
+    def _on_automation(self, op: str, values: dict[str, Any]) -> None:
+        match op:
+            case "update":
+                automation_device = self._controller.state.automation_device(values.get("virtual_node_id", ""))
+                if automation_device is not None:
+                    automation_device.update_automation_device(values)
+            case "insert" | "delete":
+                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
+
+    def _on_zwave_node(self, op: str, values: dict[str, Any]) -> None:
+        match op:
+            case "insert" | "delete":
+                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
+            case "update":
+                automation_device = self._controller.state.automation_device(values.get("node_id", ""))
+                if isinstance(automation_device, QolsysAutomationDeviceZwave):
+                    automation_device.update_zwave_device(values)
+
+    def _on_zwave_history(self, op: str, values: dict[str, Any]) -> None:
+        match op:
+            case "insert":
+                # Only live rows reach here; the startup database load must not replay old events
+                automation_device = self._controller.state.automation_device(values.get("node_id", ""))
+                if automation_device is not None:
+                    automation_device.notify(Event(QolsysNotification.AUTOMATION_HISTORY_EVENT, automation_device, values))
+            case "update":
+                pass
+            case "delete":
+                pass
+
+    def _on_virtual_device(self, op: str, values: dict[str, Any]) -> None:
+        match op:
+            case "insert" | "delete":
+                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
+            case "update":
+                # Update ADC devices in automation devices list
+                automation_device = self._controller.state.automation_device(values.get("device_id", ""))
+                if isinstance(automation_device, QolsysAutomationDeviceADC):
+                    automation_device.update_adc_device(values)
+
+    def _on_automation_table(self, op: str, values: dict[str, Any]) -> None:
+        match op:
+            case "insert" | "delete":
+                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
+            case "update":
+                pass
+
+    def _on_scene(self, op: str, values: dict[str, Any]) -> None:
+        match op:
+            case "insert" | "delete" | "update":
+                scene = self._controller.state.scene(values.get("scene_id", ""))
+                if scene is not None:
+                    scene.update(values)
+
+    def _on_weather(self, op: str, values: dict[str, Any]) -> None:
+        match op:
+            case "insert" | "update" | "delete":
+                self._controller.state.sync_weather_data(self.get_weather_from_db())
 
     def check_user(self, user_code: str) -> int:
         for user in self._users:

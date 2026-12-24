@@ -38,12 +38,13 @@ class QolsysTable:
         primary_key = self._columns[0]
         other_columns = self._columns[1:]
 
-        column_defs = [f"{primary_key} TEXT PRIMARY KEY"]
-        column_defs += [f"{col} TEXT" for col in other_columns]
+        # Column names are quoted because some contain spaces
+        column_defs = [f'"{primary_key}" TEXT PRIMARY KEY']
+        column_defs += [f'"{col}" TEXT' for col in other_columns]
 
         self._execute(f"CREATE TABLE {self._table} ({', '.join(column_defs)})")
 
-    def _execute(self, query: str, params: list[Any] | dict[str, Any] | None = None, **context: Any) -> None:
+    def _execute(self, query: str, params: list[Any] | None = None, **context: Any) -> None:
         """Run and commit a write query. SQL errors are logged, and raised only if the table aborts on error."""
         try:
             self._cursor.execute(query, params or [])
@@ -74,6 +75,24 @@ class QolsysTable:
     def clear(self) -> None:
         self._execute(f"DELETE from {self.table}")
 
+    def apply(self, op: str, data: dict[str, Any]) -> bool:
+        """Apply a panel dbChanged message to the table. Returns False if the operation is unknown."""
+        values = data.get("contentValues") or {}
+        selection, args = data.get("selection"), data.get("selectionArgs")
+        match op:
+            case "insert":
+                self.insert(values)
+            case "update":
+                self.update(selection, args, values)
+            case "delete":
+                self.delete(selection, args)
+            case _:
+                LOGGER.error("PLEASE REPORT: Unknown database operation: %s (table: %s)", op, self.table)
+                LOGGER.debug(data)
+                return False
+
+        return True
+
     def insert(self, data: dict[str, str]) -> None:
         if not self._implemented and data is not None:
             LOGGER.warning("New Table format: %s", self.uri)
@@ -101,15 +120,15 @@ class QolsysTable:
             LOGGER.warning("New Columns: %s", new_columns)
             LOGGER.warning("Please Report")
 
-        col_str = ", ".join(full_data.keys())
-        placeholder_str = ", ".join([f":{key}" for key in full_data])
+        col_str = ", ".join(f'"{col}"' for col in full_data)
+        placeholder_str = ", ".join("?" for _ in full_data)
 
         # If the row already exists, update only the columns received and keep the others
-        updates = ", ".join(f"{col} = excluded.{col}" for col in self._columns[1:] if col in data)
+        updates = ", ".join(f'"{col}" = excluded."{col}"' for col in self._columns[1:] if col in data)
         on_conflict = f"DO UPDATE SET {updates}" if updates else "DO NOTHING"
 
-        query = f"INSERT INTO {self.table} ({col_str}) VALUES ({placeholder_str}) ON CONFLICT({primary_key}) {on_conflict}"
-        self._execute(query, full_data)
+        query = f'INSERT INTO {self.table} ({col_str}) VALUES ({placeholder_str}) ON CONFLICT("{primary_key}") {on_conflict}'
+        self._execute(query, list(full_data.values()))
 
     def update(
         self, selection: str | None, selection_argument: list[str] | str | None, content_value: dict[str, str] | None
@@ -136,7 +155,7 @@ class QolsysTable:
             LOGGER.debug("Table %s: update without any known column, skipping", self.table)
             return
 
-        set_clause = ", ".join([f"{key} = ?" for key in full_data])
+        set_clause = ", ".join([f'"{key}" = ?' for key in full_data])
         set_values = list(full_data.values())
 
         query = f"UPDATE {self.table} SET {set_clause}"

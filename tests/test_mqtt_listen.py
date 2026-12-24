@@ -40,7 +40,7 @@ def db_changed(uri: str, **fields: Any) -> bytes:
 async def test_unexpected_messages_are_skipped(controller: QolsysController, caplog: pytest.LogCaptureFixture) -> None:
     db = controller.panel.db
     bad_messages = [
-        ("iq2meid", db_changed(db.table_sensor.uri)),  # no contentValues
+        ("iq2meid", db_changed(db.table_sensor.uri, contentValues="x")),  # contentValues is not a dict
         # invalid SQL on a table that raises
         ("iq2meid", db_changed(db.table_state.uri, contentValues={"value": "x"}, selection="name=")),
         ("iq2meid", b"[]"),
