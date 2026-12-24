@@ -22,7 +22,12 @@ from qolsys_controller.enum_qolsys import (
     QolsysHvacMode,
     QolsysNotification,
 )
-from qolsys_controller.errors import QolsysZoneBypassError
+from qolsys_controller.errors import (
+    QolsysError,
+    QolsysOperationTimeoutError,
+    QolsysUserCodeError,
+    QolsysZoneBypassError,
+)
 from qolsys_controller.observable import Event
 from qolsys_controller.partition import QolsysPartition
 
@@ -167,18 +172,49 @@ class MqttBridgeClient:
 
     async def _listener(self, client: aiomqtt.Client) -> None:
         async for message in client.messages:
-            if message.topic.matches(self._bridge.automation_command_topic):
-                await self._handle_automation_command(
-                    self._extract_id_from_topic(str(message.topic)), message.payload.decode(errors="ignore")
-                )
+            payload = message.payload.decode(errors="ignore")
+            try:
+                if message.topic.matches(self._bridge.automation_command_topic):
+                    await self._handle_automation_command(self._extract_id_from_topic(str(message.topic)), payload)
 
-            if message.topic.matches(self._bridge.partition_command_topic):
-                await self._handle_partition_command(
-                    self._extract_id_from_topic(str(message.topic)), message.payload.decode(errors="ignore")
-                )
+                if message.topic.matches(self._bridge.partition_command_topic):
+                    await self._handle_partition_command(self._extract_id_from_topic(str(message.topic)), payload)
 
-            if message.topic.matches(self._bridge.panel_command_topic):
-                await self._handle_panel_command(message.payload.decode(errors="ignore"))
+                if message.topic.matches(self._bridge.panel_command_topic):
+                    await self._handle_panel_command(payload)
+
+            except aiomqtt.MqttError:
+                raise  # Broker connection lost: let the client reconnect
+
+            except Exception as err:
+                # A failed command must not stop the listener: it would stop the bridge and the controller.
+                # The payload may hold a user code, so it is not logged.
+                LOGGER.error(
+                    "MQTT Bridge Client - Command failed on topic %s: %r",
+                    message.topic,
+                    err,
+                    exc_info=not isinstance(err, QolsysError),
+                )
+                await self._handle_command_exception(payload, err)
+
+    async def _handle_command_exception(self, payload: str, err: Exception) -> None:
+        match err:
+            case QolsysUserCodeError():
+                error = "invalid_user_code"
+            case QolsysOperationTimeoutError():
+                error = "panel_timeout"
+            case _:
+                error = "command_failed"
+
+        try:
+            data = json.loads(payload)
+            if isinstance(data, dict):
+                await self._handle_error(error, data)
+        except aiomqtt.MqttError:
+            raise
+        except Exception as reply_err:
+            # e.g. response_topic is not a valid topic
+            LOGGER.error("MQTT Bridge Client - Unable to send error response: %r", reply_err)
 
     async def _publisher(self, client: aiomqtt.Client) -> None:
         try:
@@ -472,13 +508,34 @@ class MqttBridgeClient:
     ) -> None:
         response_dict: dict[str, Any] = {}
 
-        command: str = (data.get("command") or "").upper()
+        command: str = str(data.get("command") or "").upper()
         virtual_node_id: int | None = data.get("virtual_node_id")
         endpoint: int | None = data.get("endpoint")
         command_id: str | None = data.get("command_id")
         response_topic: str | None = data.get("response_topic")
 
         match error:
+            case "invalid_user_code":
+                response_dict = {
+                    "success": False,
+                    "error": "invalid_user_code",
+                    "error_msg": f"{command} failed: invalid user code",
+                    "command_id": command_id,
+                }
+            case "panel_timeout":
+                response_dict = {
+                    "success": False,
+                    "error": "panel_timeout",
+                    "error_msg": f"{command} failed: no response from the panel",
+                    "command_id": command_id,
+                }
+            case "command_failed":
+                response_dict = {
+                    "success": False,
+                    "error": "command_failed",
+                    "error_msg": f"{command} failed: see the controller log for details",
+                    "command_id": command_id,
+                }
             case "panel_speak_message_missing":
                 response_dict = {
                     "success": False,
