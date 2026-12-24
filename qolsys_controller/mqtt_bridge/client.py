@@ -51,7 +51,7 @@ class MqttBridgeClient:
         self._client: aiomqtt.Client | None = None
         self._reconnect_attempt: int = 0
 
-    async def wait_for_client_start(self, timeout: int = 10) -> None:
+    async def wait_for_client_start(self, timeout: int = 5) -> None:
         await asyncio.wait_for(self._ready_event.wait(), timeout)
 
     def handle_event(self, event: Event) -> None:
@@ -130,7 +130,8 @@ class MqttBridgeClient:
                     raise
 
                 except* aiomqtt.MqttError as err:
-                    LOGGER.debug("MQTT Bridge Client - Connection error: %s", err)
+                    for mqtt_err in err.exceptions:
+                        LOGGER.debug("MQTT Bridge Client - Connection error: %r", mqtt_err)
                     reconnect = True
 
                 except* Exception as err:
