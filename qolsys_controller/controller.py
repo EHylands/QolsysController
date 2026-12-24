@@ -116,8 +116,9 @@ class QolsysController:
 
     async def run_forever(self, reconnect: bool = True, run_once: bool = False, start_pairing: bool = False) -> None:
         LOGGER.debug("Starting Qolsys Controller Operation")
-        self._stop_requested.clear()
         self._shutdown_complete.clear()
+        self._stop_requested.clear()
+
         try:
             async with asyncio.TaskGroup() as tg:
                 stop_task = tg.create_task(self._raise_on_stop(), name="Stop Request")
