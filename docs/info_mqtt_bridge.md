@@ -312,7 +312,7 @@ Error response:
 }
  ```
 
- `error` in -> ['invalid_partition_id', 'invalid_partition_command', 'zone_bypass_error']
+ `error` in -> ['invalid_partition_id', 'invalid_partition_command', 'zone_bypass_error', 'invalid_user_code', 'panel_timeout', 'command_failed']
 
 `entry_delay` (optional, default `true`) applies to `ARM_AWAY`, `ARM_STAY` and `ARM_NIGHT`. Set it to `false` to arm with no entry delay, so entry/exit zones trigger the alarm immediately.
 
@@ -374,7 +374,7 @@ Error response:
   "THERMOSTAT_COOL"
 ]
 
-`error` in -> ['invalid_automation_command', 'light_level_missing', 'cover_position_missing', 'valve_position_missing', 'operation_not_supported_by_service', 'endpoint_missing', 'invalid_automation_device', 'service_not_found', 'invalid_virtual_node_id', 'invalid_thermostat_mode', 'invalid_thermostat_fan_mode', 'thermostat_temp_missing']
+`error` in -> ['invalid_automation_command', 'light_level_missing', 'cover_position_missing', 'valve_position_missing', 'operation_not_supported_by_service', 'endpoint_missing', 'invalid_automation_device', 'service_not_found', 'invalid_virtual_node_id', 'invalid_thermostat_mode', 'invalid_thermostat_fan_mode', 'thermostat_temp_missing', 'panel_timeout', 'command_failed']
 
 ### Panel Commands
 
@@ -417,5 +417,5 @@ Error response:
 }
  ```
 
-`error` in -> ['panel_speak_message_missing', 'scene_id_missing']
+`error` in -> ['panel_speak_message_missing', 'scene_id_missing', 'panel_timeout', 'command_failed']
 
