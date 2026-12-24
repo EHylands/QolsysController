@@ -8,15 +8,19 @@ LOGGER = logging.getLogger(__name__)
 
 
 class QolsysTable:
+    """A panel table. Subclasses only declare the attributes below; the first column is the primary key."""
+
+    _uri: str = ""
+    _table: str = ""
+    _columns: list[str] = []
+    _abort_on_error: bool = False
+    _implemented: bool = False
+    _report_new_columns: bool = True
+
     def __init__(self, db: sqlite3.Connection, cursor: sqlite3.Cursor) -> None:
         self._db: sqlite3.Connection = db
         self._cursor: sqlite3.Cursor = cursor
-        self._uri: str = ""
-        self._table: str = ""
-        self._columns: list[str] = []
-        self._abort_on_error: bool = False
-        self._implemented: bool = False
-        self._report_new_columns: bool = True
+        self._create_table()
 
     @property
     def uri(self) -> str:
