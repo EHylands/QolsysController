@@ -199,7 +199,7 @@ class QolsysState(QolsysObservable):
                 return
 
         self.zones.append(new_zone)
-        self.zones.sort(key=lambda x: x.zone_id, reverse=False)
+        self.zones.sort(key=lambda x: int(x.zone_id) if x.zone_id.isdigit() else 0)
         self.notify(Event(QolsysNotification.ZONE_ADD, self, new_zone.to_dict_event()))
 
     def zone_delete(self, zone_id: str) -> None:
