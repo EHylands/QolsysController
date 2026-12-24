@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import re
+import stat
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -15,6 +16,8 @@ from cryptography.x509.oid import NameOID
 from .settings import QolsysSettings
 
 LOGGER = logging.getLogger(__name__)
+
+PRIVATE_FILE_MODE = 0o600
 
 
 class QolsysPKI:
@@ -120,9 +123,30 @@ class QolsysPKI:
 
         return False
 
+    def secure_file(self, file: Path) -> str:
+        """Set file permission to 0600 if needed, and return its permission status for logging."""
+        if os.name == "nt":
+            return "permission not checked"  # POSIX permission bits are not meaningful on Windows
+
+        try:
+            if stat.S_IMODE(file.stat().st_mode) != PRIVATE_FILE_MODE:
+                file.chmod(PRIVATE_FILE_MODE)
+                return f"permission changed to {PRIVATE_FILE_MODE:04o}"
+            return f"permission {PRIVATE_FILE_MODE:04o}"
+        except OSError as err:
+            # e.g. file owned by another user: still usable, so warn instead of blocking startup
+            LOGGER.warning("%s: unable to change permission to %04o: %s", file.name, PRIVATE_FILE_MODE, err)
+            return "permission not secure"
+
+    def secure_mqtt_bridge_key(self) -> None:
+        """Restrict the MQTT bridge key to its owner, even when TLS is disabled."""
+        file = self.mqtt_bridge_key_file_path
+        if file.is_file():
+            LOGGER.debug("%s (%s)", file.name, self.secure_file(file))
+
     async def check_key_file(self) -> bool:
         if await asyncio.to_thread(self.key_file_path.exists):
-            LOGGER.debug("Found KEY")
+            LOGGER.debug("Found KEY (%s)", await asyncio.to_thread(self.secure_file, self.key_file_path))
             return True
         LOGGER.debug("No KEY File")
         return False
@@ -210,6 +234,8 @@ class QolsysPKI:
             format=serialization.PrivateFormat.PKCS8,
             encryption_algorithm=serialization.NoEncryption(),
         )
+        # Create with restricted mode before writing, so the key is never readable by others
+        self.mqtt_bridge_key_file_path.touch(mode=PRIVATE_FILE_MODE)
         async with aiofiles.open(self.mqtt_bridge_key_file_path, "wb") as f:
             await f.write(private_pem)
 
@@ -296,6 +322,8 @@ class QolsysPKI:
             encryption_algorithm=serialization.NoEncryption(),
         )
         path = self._subkeys_directory.joinpath(self.id + ".key")
+        # Create with restricted mode before writing, so the key is never readable by others
+        path.touch(mode=PRIVATE_FILE_MODE)
         async with aiofiles.open(path, "wb") as f:
             await f.write(private_pem)
 

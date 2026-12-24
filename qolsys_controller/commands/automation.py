@@ -26,7 +26,6 @@ class AutomationCommands:
 
         command = MQTTCommand_Automation(self._controller, virtual_node_id, endpoint, operation_type=5, result="status_Locked")
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving automation_door_lock command: %s", response)
         return response
 
     async def door_unlock(self, virtual_node_id: int, endpoint: int) -> dict[str, Any]:
@@ -41,7 +40,6 @@ class AutomationCommands:
             self._controller, virtual_node_id, endpoint, operation_type=6, result="status_Unlocked"
         )
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving  automation_door_unlock command: %s", response)
         return response
 
     async def light_on(self, virtual_node_id: int, endpoint: int) -> dict[str, Any]:
@@ -54,7 +52,6 @@ class AutomationCommands:
 
         command = MQTTCommand_Automation(self._controller, virtual_node_id, endpoint, operation_type=1, result="status_On")
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving automation_light_on command")
         return response
 
     async def light_off(self, virtual_node_id: int, endpoint: int) -> dict[str, Any]:
@@ -67,5 +64,4 @@ class AutomationCommands:
 
         command = MQTTCommand_Automation(self._controller, virtual_node_id, endpoint, operation_type=0, result="status_Off")
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving automation_light_off command")
         return response

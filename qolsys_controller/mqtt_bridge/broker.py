@@ -47,6 +47,7 @@ class MqttBridgeBroker:
                 return
             self._is_running = True
 
+            await asyncio.to_thread(self._controller.pki.secure_mqtt_bridge_key)
             if self._controller.settings.mqtt_bridge_tls_enabled:
                 await self._check_or_create_certificates()
             self._config = self._build_config()

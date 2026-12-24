@@ -74,5 +74,4 @@ class AdcCommands:
         command = MQTTCommand_Panel(self._controller)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client: Receiving virtual_device command: %s", response)
         return response
