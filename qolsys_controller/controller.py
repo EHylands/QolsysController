@@ -411,17 +411,23 @@ class QolsysController:
             if self.settings.log_mqtt_messages:
                 LOGGER.debug("MQTT TOPIC: %s\n%s", message.topic, data_str)
 
-            # Panel response to MQTT Commands and Panel Commands to IQ Remote
-            if message.topic.matches("response_" + self.settings.random_mac):
-                await self._mqtt_command_queue.handle_response(data_json)
+            try:
+                # Panel response to MQTT Commands and Panel Commands to IQ Remote
+                if message.topic.matches("response_" + self.settings.random_mac):
+                    await self._mqtt_command_queue.handle_response(data_json)
 
-            # Panel updates to IQ2MEID database
-            elif message.topic.matches("iq2meid"):
-                self.panel.parse_iq2meid_message(data_json)
+                # Panel updates to IQ2MEID database
+                elif message.topic.matches("iq2meid"):
+                    self.panel.parse_iq2meid_message(data_json)
 
-            # Panel Z-Wave response
-            elif message.topic.matches("ZWAVE_RESPONSE"):
-                self.panel.parse_zwave_message(data_json)
+                # Panel Z-Wave response
+                elif message.topic.matches("ZWAVE_RESPONSE"):
+                    self.panel.parse_zwave_message(data_json)
+
+            except Exception:
+                # An unexpected message must not stop the listener: it would fail the TaskGroup
+                # and permanently stop the supervisor. The payload may hold user codes, so it is not logged.
+                LOGGER.exception("MQTT Panel Client - Ignoring unexpected message on topic %s", message.topic)
 
     async def mqtt_initialize_session_task(self) -> None:
         LOGGER.debug("MQTT Panel Client - Initializing session")
