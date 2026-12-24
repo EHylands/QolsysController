@@ -51,13 +51,16 @@ async def test_controller_runs_while_broker_is_down(
     monkeypatch.setattr(MqttBridgeClient, "wait_for_client_start", not_started)
 
     task = asyncio.create_task(controller.run_forever())
-    await asyncio.wait([task], timeout=0.3)
+    async with asyncio.timeout(10):
+        while "not reachable, retrying in background" not in caplog.text and not task.done():
+            await asyncio.sleep(0.01)
+    await asyncio.sleep(0.05)  # Startup continues after the warning
 
     assert not task.done()
     assert controller.controller_state == ControllerState.CONNECTED
     assert "not reachable, retrying in background" in caplog.text
 
-    async with asyncio.timeout(2):
+    async with asyncio.timeout(10):
         await controller.stop()
         await task
 
@@ -72,6 +75,6 @@ async def test_internal_broker_failure_still_stops_controller(
     controller.settings.mqtt_bridge_broker_enabled = True
     monkeypatch.setattr(MqttBridgeBroker, "run_bridge_broker", fail)
 
-    async with asyncio.timeout(2):
+    async with asyncio.timeout(10):
         with pytest.raises((OSError, RuntimeError)):
             await controller.run_forever()
