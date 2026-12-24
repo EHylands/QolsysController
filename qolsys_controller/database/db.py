@@ -91,46 +91,7 @@ class QolsysDB:
         self.table_ime_data = QolsysTableImeData(self.db, self.cursor)
         self.table_camera_request = QolsysCameraRequest(self.db, self.cursor)
 
-        self._table_array: list[QolsysTable] = []
-        self._table_array.append(self.table_sensor)
-        self._table_array.append(self.table_sensor_group)
-        self._table_array.append(self.table_partition)
-        self._table_array.append(self.table_qolsyssettings)
-        self._table_array.append(self.table_alarmedsensor)
-        self._table_array.append(self.table_state)
-        self._table_array.append(self.table_history)
-        self._table_array.append(self.table_zwave_node)
-        self._table_array.append(self.table_zwave_history)
-        self._table_array.append(self.table_iqremotesettings)
-        self._table_array.append(self.table_iqrouter_network_config)
-        self._table_array.append(self.table_iqrouter_user_device)
-        self._table_array.append(self.table_thermostat)
-        self._table_array.append(self.table_dimmer)
-        self._table_array.append(self.table_doorlock)
-        self._table_array.append(self.table_smartsocket)
-        self._table_array.append(self.table_automation)
-        self._table_array.append(self.table_dashboard_msgs)
-        self._table_array.append(self.table_heat_map)
-        self._table_array.append(self.table_master_slave)
-        self._table_array.append(self.table_scene)
-        self._table_array.append(self.table_user)
-        self._table_array.append(self.table_country_locale)
-        self._table_array.append(self.table_zwave_other)
-        self._table_array.append(self.table_tcc)
-        self._table_array.append(self.table_weather)
-        self._table_array.append(self.table_powerg_device)
-        self._table_array.append(self.table_trouble_conditions)
-        self._table_array.append(self.table_zigbee_device)
-        self._table_array.append(self.table_zwave_association_goup)
-        self._table_array.append(self.table_virtual_device)
-        self._table_array.append(self.table_eu_event)
-        self._table_array.append(self.table_pgm_outputs)
-        self._table_array.append(self.table_output_rules)
-        self._table_array.append(self.table_shades)
-        self._table_array.append(self.table_nest_device)
-        self._table_array.append(self.table_yale_auth_ids)
-        self._table_array.append(self.table_ime_data)
-        self._table_array.append(self.table_camera_request)
+        self._table_array: list[QolsysTable] = [table for table in vars(self).values() if isinstance(table, QolsysTable)]
 
     @property
     def db(self) -> sqlite3.Connection:
@@ -140,103 +101,41 @@ class QolsysDB:
     def cursor(self) -> sqlite3.Cursor:
         return self._cursor
 
-    def get_automation_devices(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_automation.table} ORDER BY _id")
-        self.db.commit()
-
-        automation_devices: list[dict[str, str]] = []
+    def _fetch_all(self, query: str, params: tuple[str, ...] = ()) -> list[dict[str, str]]:
+        self.cursor.execute(query, params)
         columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            automation_devices.append(row_dict)
+        return [dict(zip(columns, row, strict=True)) for row in self.cursor.fetchall()]
 
-        return automation_devices
+    def get_automation_devices(self) -> list[dict[str, str]]:
+        return self._fetch_all(f"SELECT * FROM {self.table_automation.table} ORDER BY _id")
 
     def get_users(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_user.table} ORDER BY _id")
-        self.db.commit()
-
-        users = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            users.append(row_dict)
-
-        return users
+        return self._fetch_all(f"SELECT * FROM {self.table_user.table} ORDER BY _id")
 
     def get_master_slave(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_master_slave.table}")
-        self.db.commit()
-
-        masterslave = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            masterslave.append(row_dict)
-
-        return masterslave
+        return self._fetch_all(f"SELECT * FROM {self.table_master_slave.table}")
 
     def get_iqremote_settings(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_iqremotesettings.table}")
-        self.db.commit()
-
-        iqremote_settings = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            iqremote_settings.append(row_dict)
-
-        return iqremote_settings
+        return self._fetch_all(f"SELECT * FROM {self.table_iqremotesettings.table}")
 
     def get_scenes(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_scene.table} ORDER BY scene_id")
-        self.db.commit()
-
-        scenes = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            scenes.append(row_dict)
-
-        return scenes
+        return self._fetch_all(f"SELECT * FROM {self.table_scene.table} ORDER BY scene_id")
 
     def get_partitions(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_partition.table} ORDER BY partition_id")
-        self.db.commit()
-
-        partitions = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            partitions.append(row_dict)
-
-        return partitions
+        return self._fetch_all(f"SELECT * FROM {self.table_partition.table} ORDER BY partition_id")
 
     def get_adc_devices(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_virtual_device.table} ORDER BY CAST(device_id AS INTEGER)")
-        self.db.commit()
-
-        devices = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            devices.append(row_dict)
-
-        return devices
+        return self._fetch_all(f"SELECT * FROM {self.table_virtual_device.table} ORDER BY CAST(device_id AS INTEGER)")
 
     def get_zwave_device(self, node_id: str) -> dict[str, str] | None:
         try:
-            self.cursor.execute(f"SELECT * FROM {self.table_zwave_node.table} WHERE node_id = ?", (node_id,))
-            self.db.commit()
+            rows = self._fetch_all(f"SELECT * FROM {self.table_zwave_node.table} WHERE node_id = ?", (node_id,))
 
-            row = self.cursor.fetchone()
-
-            if row is None:
+            if not rows:
                 LOGGER.debug("Zwave node_id %s not found", node_id)
                 return None
 
-            columns = [description[0] for description in self.cursor.description]
-            return dict(zip(columns, row, strict=True))
+            return rows[0]
 
         except sqlite3.Error:
             LOGGER.exception("Error getting Zwave device info for node_id %s", node_id)
@@ -244,113 +143,42 @@ class QolsysDB:
 
     def get_zwave_history(self, node_id: str) -> list[dict[str, str]]:
         try:
-            self.cursor.execute(f"SELECT * FROM {self.table_zwave_history.table} WHERE node_id = ?", (node_id,))
-            self.db.commit()
-
-            columns = [description[0] for description in self.cursor.description]
-            return [dict(zip(columns, row, strict=True)) for row in self.cursor.fetchall()]
+            return self._fetch_all(f"SELECT * FROM {self.table_zwave_history.table} WHERE node_id = ?", (node_id,))
 
         except sqlite3.Error:
             LOGGER.exception("Error getting Zwave history for node_id %s", node_id)
             return []
 
     def get_zwave_devices(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_zwave_node.table} ORDER BY CAST(node_id AS INTEGER)")
-        self.db.commit()
-
-        devices = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            devices.append(row_dict)
-
-        return devices
+        return self._fetch_all(f"SELECT * FROM {self.table_zwave_node.table} ORDER BY CAST(node_id AS INTEGER)")
 
     def get_zwave_other_devices(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_zwave_other.table} ORDER BY CAST(node_id AS INTEGER)")
-        self.db.commit()
-
-        devices = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            devices.append(row_dict)
-
-        return devices
+        return self._fetch_all(f"SELECT * FROM {self.table_zwave_other.table} ORDER BY CAST(node_id AS INTEGER)")
 
     def get_locks(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_doorlock.table} ORDER BY CAST(node_id AS INTEGER)")
-        self.db.commit()
-
-        locks = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            locks.append(row_dict)
-
-        return locks
+        return self._fetch_all(f"SELECT * FROM {self.table_doorlock.table} ORDER BY CAST(node_id AS INTEGER)")
 
     def get_thermostats(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_thermostat.table} ORDER BY CAST(node_id AS INTEGER)")
-        self.db.commit()
-
-        thermostats = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            thermostats.append(row_dict)
-
-        return thermostats
+        return self._fetch_all(f"SELECT * FROM {self.table_thermostat.table} ORDER BY CAST(node_id AS INTEGER)")
 
     def get_dimmers(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_dimmer.table} ORDER BY CAST(node_id AS INTEGER)")
-        self.db.commit()
-
-        dimmers = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            dimmers.append(row_dict)
-
-        return dimmers
+        return self._fetch_all(f"SELECT * FROM {self.table_dimmer.table} ORDER BY CAST(node_id AS INTEGER)")
 
     def get_zones(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_sensor.table} ORDER BY CAST(zoneid AS INTEGER)")
-        self.db.commit()
-
-        zones = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            zones.append(row_dict)
-
-        return zones
+        return self._fetch_all(f"SELECT * FROM {self.table_sensor.table} ORDER BY CAST(zoneid AS INTEGER)")
 
     def get_weather(self) -> list[dict[str, str]]:
-        self.cursor.execute(f"SELECT * FROM {self.table_weather.table} ORDER BY _id")
-        self.db.commit()
-
-        weather_list = []
-        columns = [description[0] for description in self.cursor.description]
-        for row in self.cursor.fetchall():
-            row_dict = dict(zip(columns, row, strict=True))
-            weather_list.append(row_dict)
-
-        return weather_list
+        return self._fetch_all(f"SELECT * FROM {self.table_weather.table} ORDER BY _id")
 
     def get_powerg(self, short_id: str) -> dict[str, str] | None:
         try:
-            self.cursor.execute(f"SELECT * FROM {self.table_powerg_device.table} WHERE shortID = ?", (short_id,))
-            self.db.commit()
+            rows = self._fetch_all(f"SELECT * FROM {self.table_powerg_device.table} WHERE shortID = ?", (short_id,))
 
-            row = self.cursor.fetchone()
-
-            if row is None:
+            if not rows:
                 LOGGER.debug("%s value not found", short_id)
                 return None
 
-            columns = [description[0] for description in self.cursor.description]
-            return dict(zip(columns, row, strict=True))
+            return rows[0]
 
         except sqlite3.Error:
             LOGGER.exception("Error getting PowerG device info for shortID %s", short_id)
@@ -397,7 +225,7 @@ class QolsysDB:
 
     def get_alarm_type(self, partition_id: str) -> list[str]:
         alarm_type = []
-        self.cursor.execute(f"SELECT sgroup FROM {self.table_alarmedsensor.table} WHERE partition_id  = ? ", (partition_id))
+        self.cursor.execute(f"SELECT sgroup FROM {self.table_alarmedsensor.table} WHERE partition_id  = ? ", (partition_id,))
         rows = self.cursor.fetchall()
 
         for row in rows:
@@ -417,11 +245,12 @@ class QolsysDB:
         return None
 
     def load_db(self, database: Any | None) -> None:
-        self.clear_db()
-
+        # Check before clearing: an empty database would delete every zone, partition and device
         if not database:
             LOGGER.error("Loading Database Error, No Data Provided")
             return
+
+        self.clear_db()
 
         for uri in database:
             table = self.get_table(uri.get("uri", ""))
