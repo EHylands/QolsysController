@@ -504,7 +504,11 @@ class PanelCommands:
                 PartitionSystemStatus.ARM_STAY,
                 PartitionSystemStatus.ARM_NIGHT,
             }:
-                await self.ui_delay(partition_id, silent_disarming)
+                try:
+                    await self.ui_delay(partition_id, silent_disarming)
+                except CommandExecutionError as err:
+                    # Only prepares the disarm: still send the disarm command itself
+                    LOGGER.warning("MQTT Panel Client - ui_delay before disarm failed: %s", err)
                 return PanelCommandStrings.DISARM_FROM_ENTRY_DELAY
 
             return PanelCommandStrings.DISARM_FROM_OPENLEARN_SENSOR

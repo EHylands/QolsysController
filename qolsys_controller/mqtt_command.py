@@ -6,6 +6,7 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 from qolsys_controller.enum_zwave import ZwaveCommandClass
+from qolsys_controller.errors import CommandExecutionError
 
 if TYPE_CHECKING:
     from .controller import QolsysController
@@ -43,6 +44,10 @@ class MQTTCommand:
 
 
 class MQTTCommand_IpcCall(MQTTCommand):
+    # Raise CommandExecutionError when the panel refuses the command. Off by default: Z-Wave
+    # commands also poll every device at startup, where a refusal must not end the session.
+    _raise_on_refusal: bool = False
+
     def __init__(
         self,
         controller: QolsysController,
@@ -58,8 +63,17 @@ class MQTTCommand_IpcCall(MQTTCommand):
     def append_ipc_request(self, ipc_request: list[dict[str, Any]]) -> None:
         self.append("ipcRequest", ipc_request)
 
+    async def send_command(self) -> dict[str, Any]:
+        response = await super().send_command()
+        status = response.get("responseStatus", "success")
+        if self._raise_on_refusal and status != "success":
+            raise CommandExecutionError(f"Command refused by the panel: {status}")
+        return response
+
 
 class MQTTCommand_Panel(MQTTCommand_IpcCall):
+    _raise_on_refusal = True
+
     def __init__(
         self,
         controller: "QolsysController",
@@ -186,6 +200,8 @@ class MQTTCommand_ZWave_Old(MQTTCommand_IpcCall):
 
 
 class MQTTCommand_Automation(MQTTCommand_IpcCall):
+    _raise_on_refusal = True
+
     def __init__(
         self, controller: "QolsysController", virtual_node_id: int, endpoint: int, operation_type: int, result: str
     ) -> None:
