@@ -397,7 +397,7 @@ class QolsysDB:
 
     def get_alarm_type(self, partition_id: str) -> list[str]:
         alarm_type = []
-        self.cursor.execute(f"SELECT sgroup FROM {self.table_alarmedsensor.table} WHERE partition_id  = ? ", (partition_id))
+        self.cursor.execute(f"SELECT sgroup FROM {self.table_alarmedsensor.table} WHERE partition_id  = ? ", (partition_id,))
         rows = self.cursor.fetchall()
 
         for row in rows:
@@ -417,11 +417,12 @@ class QolsysDB:
         return None
 
     def load_db(self, database: Any | None) -> None:
-        self.clear_db()
-
+        # Check before clearing: an empty database would delete every zone, partition and device
         if not database:
             LOGGER.error("Loading Database Error, No Data Provided")
             return
+
+        self.clear_db()
 
         for uri in database:
             table = self.get_table(uri.get("uri", ""))
