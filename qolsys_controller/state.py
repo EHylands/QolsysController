@@ -137,7 +137,7 @@ class QolsysState(QolsysObservable):
                 return
 
         self.scenes.append(new_scene)
-        self.scenes.sort(key=lambda x: x.scene_id, reverse=False)
+        self.scenes.sort(key=lambda x: int(x.scene_id) if x.scene_id.isdigit() else 0)
         self.notify(Event(QolsysNotification.SCENE_ADD, self, new_scene.to_dict_event()))
 
     def scene_delete(self, scene_id: str) -> None:
