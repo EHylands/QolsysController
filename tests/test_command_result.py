@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from qolsys_controller.controller import QolsysController
-from qolsys_controller.enum_qolsys import PartitionArmingType, PartitionSystemStatus
+from qolsys_controller.enum_qolsys import ControllerState, PartitionArmingType, PartitionSystemStatus
 from qolsys_controller.errors import CommandExecutionError
 from qolsys_controller.mqtt_bridge.bridge import MqttBridge
 from qolsys_controller.mqtt_bridge.client import MqttBridgeClient
@@ -23,6 +23,7 @@ REFUSED = {"responseStatus": "failure"}
 @pytest.fixture
 def controller() -> QolsysController:
     controller = QolsysController()
+    controller._controller_state = ControllerState.CONNECTED
     controller.settings.check_user_code_on_disarm = False
     db = controller.panel.db
     row = {"_id": "1", "partition_id": "0", "name": "Home"}

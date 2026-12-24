@@ -84,6 +84,7 @@ class QolsysController:
 
         # MQTT Panel Client
         self._reconnect_attempt: int = 0
+        self.panel_disconnected = asyncio.Event()  # Set when the panel announces that it is going offline
         self._mqtt_publish_queue: asyncio.Queue[MQTTCommand] = asyncio.Queue()
 
         # MQTT Bridge
@@ -252,6 +253,7 @@ class QolsysController:
                 # Fresh outbound queue per connection attempt so stale commands
                 # from a previous session don't get sent on reconnect.
                 self._mqtt_publish_queue = asyncio.Queue()
+                self.panel_disconnected.clear()
 
                 # Configure controller
                 if not self._is_configured:
@@ -285,7 +287,10 @@ class QolsysController:
                         await self.set_controller_state(ControllerState.CONNECTED)
                         self._reconnect_attempt = 0
 
-                        await asyncio.Future()  # Run until cancelled or exception
+                        # Run until cancelled, exception or panel going offline
+                        await self.panel_disconnected.wait()
+                        await self.set_controller_state(ControllerState.RECONNECTING)
+                        raise QolsysMqttError("Panel is going offline")
 
             except* asyncio.CancelledError:
                 task = asyncio.current_task()
@@ -342,6 +347,11 @@ class QolsysController:
             delay = min(1 * (2**self._reconnect_attempt), MAX_RECONNECT_DELAY)
             self._reconnect_attempt += 1
 
+            # Give the panel time to go offline before reconnecting
+            PANEL_OFFLINE_DELAY = 10
+            if self.panel_disconnected.is_set():
+                delay = max(delay, PANEL_OFFLINE_DELAY)
+
             try:
                 await self.set_controller_state(ControllerState.RECONNECTING)
                 LOGGER.debug("MQTT Panel Client - Reconnecting in %s seconds (attempt %d)", delay, self._reconnect_attempt)
@@ -386,6 +396,10 @@ class QolsysController:
         )
 
     def enqueue_mqtt_command(self, command: MQTTCommand) -> None:
+        # The queue is discarded on reconnect: the command would never be sent.
+        # CONNECTING is allowed because the session is initialized with commands.
+        if self.controller_state not in {ControllerState.CONNECTING, ControllerState.CONNECTED}:
+            raise QolsysMqttError("Not connected to the panel")
         self._mqtt_publish_queue.put_nowait(command)
 
     async def mqtt_publish_task(self, client: aiomqtt.Client) -> None:
