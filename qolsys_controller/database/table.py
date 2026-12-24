@@ -82,7 +82,11 @@ class QolsysTable:
                 return
 
             # Select only known columns
-            full_data = {col: data.get(col, "") for col in self._columns}
+            full_data: dict[str, str | None] = {col: data.get(col, "") for col in self._columns}
+
+            # Rows without a key are stored with NULL, so they never collide with each other
+            primary_key = self._columns[0]
+            full_data[primary_key] = data.get(primary_key) or None
 
             new_columns = []
             for key in data:
@@ -99,7 +103,11 @@ class QolsysTable:
             col_str = ", ".join(full_data.keys())
             placeholder_str = ", ".join([f":{key}" for key in full_data])
 
-            query = f"INSERT OR IGNORE INTO {self.table} ({col_str}) VALUES ({placeholder_str})"
+            # If the row already exists, update only the columns received and keep the others
+            updates = ", ".join(f"{col} = excluded.{col}" for col in self._columns[1:] if col in data)
+            on_conflict = f"DO UPDATE SET {updates}" if updates else "DO NOTHING"
+
+            query = f"INSERT INTO {self.table} ({col_str}) VALUES ({placeholder_str}) ON CONFLICT({primary_key}) {on_conflict}"
             self._cursor.execute(query, full_data)
             self._db.commit()
 
@@ -149,12 +157,17 @@ class QolsysTable:
                 LOGGER.warning("New Columns: %s", new_columns)
                 LOGGER.warning("Please Report")
 
+            if not full_data:
+                LOGGER.debug("Table %s: update without any known column, skipping", self.table)
+                return
+
             set_clause = ", ".join([f"{key} = ?" for key in full_data])
             set_values = list(full_data.values())
 
             if selection:
                 query = f"UPDATE {self.table} SET {set_clause} WHERE {selection}"
-                params = set_values + selection_argument
+                # Query has no ? , do not pass arguments
+                params = set_values + (selection_argument if "?" in selection else [])
             else:
                 query = f"UPDATE {self.table} SET {set_clause}"
                 params = set_values
