@@ -310,6 +310,26 @@ class MqttBridgeClient:
         self._bridge._controller.state.register(QolsysNotification.PANEL_STATUS_UPDATE, self.handle_event)
         self._bridge._controller.state.register(QolsysNotification.PANEL_SETTINGS_UPDATE, self.handle_event)
 
+        self._bridge._controller.state.register(QolsysNotification.ZONE_ADD, self._handle_add)
+        self._bridge._controller.state.register(QolsysNotification.PARTITION_ADD, self._handle_add)
+        self._bridge._controller.state.register(QolsysNotification.AUTOMATION_ADD, self._handle_add)
+        self._bridge._controller.state.register(QolsysNotification.SCENE_ADD, self._handle_add)
+
+    def _handle_add(self, event: Event) -> None:
+        # Registering again is safe: a callback already registered is ignored
+        self._register_events()
+
+        # Something added after startup is first published as an update
+        match event.type:
+            case QolsysNotification.ZONE_ADD:
+                self.handle_event(Event(QolsysNotification.ZONE_UPDATE, event.source, event.data))
+            case QolsysNotification.PARTITION_ADD:
+                self.handle_event(Event(QolsysNotification.PARTITION_UPDATE, event.source, event.data))
+            case QolsysNotification.AUTOMATION_ADD:
+                self.handle_event(Event(QolsysNotification.AUTOMATION_UPDATE, event.source, event.data))
+            case QolsysNotification.SCENE_ADD:
+                self.handle_event(Event(QolsysNotification.SCENE_UPDATE, event.source, event.data))
+
     async def _get_service(
         self, device: QolsysAutomationDevice, service_cls: Any, endpoint: int, data: dict[str, Any]
     ) -> AutomationService | None:
