@@ -91,6 +91,9 @@ class MqttBridgeClient:
                             LOGGER.debug("MQTT Bridge Client - Subscribing to topic: %s", topic)
                             await self._client.subscribe(topic, qos=self._bridge.mqtt_qos)
 
+                        # Connected: the next disconnect starts again from the shortest delay
+                        self._reconnect_attempt = 0
+
                         # Register events ONCE
                         if not self._registered:
                             self._register_events()

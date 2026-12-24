@@ -311,7 +311,7 @@ class QolsysPanel:
 
     @property
     def TIMER_LONG_EXIT_DELAY(self) -> str:
-        self._TIMER_LONG_EXIT_DELAY = self.db.get_setting_panel("TIMER_LONG_ENTRY_DELAY")
+        self._TIMER_LONG_EXIT_DELAY = self.db.get_setting_panel("TIMER_LONG_EXIT_DELAY")
         return self._TIMER_LONG_EXIT_DELAY
 
     @property
@@ -356,7 +356,7 @@ class QolsysPanel:
     @property
     def PANEL_SCENES_SETTING(self) -> str:
         self._PANEL_SCENES_SETTING = self.db.get_setting_panel("PANEL_SCENES_SETTING")
-        return self.PANEL_SCENES_SETTING
+        return self._PANEL_SCENES_SETTING
 
     @property
     def IP_CAMERA_LIST(self) -> str:
