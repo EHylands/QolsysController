@@ -42,7 +42,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, "0", multi_channel_endpoint_get)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving multi_channel_endpoint_get command")
         return response
 
     async def multi_channel_capability_get(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -65,7 +64,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, multi_channel_capability_get)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving multi_channel_capability_get command")
         return response
 
     async def barrier_operator_set(self, node_id: str, endpoint: str, status: int) -> dict[str, Any]:
@@ -88,7 +86,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, barrier_operator_set)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving barrier_operator_set command")
         return response
 
     async def barrier_operator_get(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -111,7 +108,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, barrier_operator_set)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving barrier_operator_get command")
         return response
 
     async def doorlock_set(self, node_id: str, endpoint: str, locked: bool) -> dict[str, Any]:
@@ -139,7 +135,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, doorlock_set)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving zwave_doorlock_set command")
         return response
 
     async def doorlock_get(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -162,7 +157,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, doorlock_get)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving zwave_doorlock_get command")
         return response
 
     async def switch_multilevel_set(self, node_id: str, endpoint: str, level: int) -> dict[str, Any]:
@@ -187,7 +181,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, switch_set)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving switch_multilevel_set command")
         return response
 
     async def switch_multilevel_get(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -212,7 +205,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, switch_get)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving switch_multilevel_get command")
         return response
 
     async def switch_multilevel_stop_level_change(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -238,7 +230,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, switch_stop)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving switch_multilevel_stop_level_change command")
         return response
 
     async def switch_binary_set(self, node_id: str, endpoint: str, status: bool) -> dict[str, Any]:
@@ -269,7 +260,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, switch_set)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving set_zwave_switch_binary command")
         return response
 
     async def thermostat_fan_mode_set(self, node_id: str, endpoint: str, fan_mode: ThermostatFanMode) -> dict[str, Any]:
@@ -296,7 +286,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, fan_command)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving zwave_thermostat_fan_mode_set command")
         return response
 
     async def thermostat_fan_mode_get(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -319,7 +308,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, fan_command)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving zwave_thermostat_fan_mode_get command")
         return response
 
     async def thermostat_fan_mode_supported_get(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -342,7 +330,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, fan_command)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving zwave_thermostat_fan_mode_supported_get command")
         return response
 
     async def switch_binary_get(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -369,7 +356,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, switch_get)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving zwave_switch_binary_get command")
         return response
 
     async def thermostat_mode_set(self, node_id: str, endpoint: str, mode: ThermostatMode) -> dict[str, Any]:
@@ -392,7 +378,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, mode_command)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving zwave_thermostat_mode_set command")
         return response
 
     async def thermostat_mode_get(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -415,7 +400,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, mode_command)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving zwave_thermostat_mode_get command")
         return response
 
     async def thermostat_mode_supported_get(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -439,7 +423,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, mode_command)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving zwave_thermostat_mode_supported_get command")
         return response
 
     async def thermostat_operating_state_get(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -462,7 +445,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, mode_command)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving zwave_thermostat_operating_state_get command")
         return response
 
     async def thermostat_setpoint_set(
@@ -513,7 +495,6 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, zwave_bytes)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving zwave_thermostat_setpoint_set command:%s", response)
         return response
 
     async def thermostat_setpoint_get(
@@ -569,11 +550,6 @@ class ZWaveCommands:
 
         response = await command.send_command()
 
-        LOGGER.debug(
-            "MQTT Panel Client - Receiving zwave_thermostat_setpoint_get command: %s",
-            response,
-        )
-
         return response
 
     async def central_scene_supported_get(self, node_id: str, endpoint: str) -> dict[str, Any]:
@@ -597,5 +573,4 @@ class ZWaveCommands:
             command = MQTTCommand_ZWave(self._controller, node_id, endpoint, central_scene_supported_get)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving central_scene_supported_get command")
         return response

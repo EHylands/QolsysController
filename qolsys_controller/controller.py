@@ -110,7 +110,6 @@ class QolsysController:
     ###########################################################################
 
     async def run_forever(self, reconnect: bool = True, run_once: bool = False, start_pairing: bool = False) -> None:
-        LOGGER.debug("Starting Qolsys Controller Operation")
         self._shutdown_complete.clear()
         try:
             async with asyncio.TaskGroup() as tg:

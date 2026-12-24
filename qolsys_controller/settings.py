@@ -416,8 +416,6 @@ class QolsysSettings:
             except Exception:
                 raise QolsysConfigError(f"Error creating media_directory: {self._media_directory.resolve()}")
 
-        LOGGER.debug("Using media_directory: %s", self._media_directory.resolve())
-
         # Create MQTT Bridge directory if not found
         if not self.mqtt_bridge_directory.is_dir():
             LOGGER.debug("Creating mqtt_bridge_directory: %s", self.mqtt_bridge_directory.resolve())
@@ -429,5 +427,6 @@ class QolsysSettings:
                 raise QolsysConfigError(f"Error creating mqtt_bridge_directory: {self.mqtt_bridge_directory.resolve()}")
 
         LOGGER.debug("Using mqtt_bridge: %s", self.mqtt_bridge_directory.resolve())
+        LOGGER.debug("Using users_file: %s", self.users_file_path.resolve())
 
         return

@@ -102,17 +102,17 @@ class QolsysPanel:
         # Clear existing users list
         self._users.clear()
 
-        LOGGER.debug("Reading users.conf file from: %s", self._controller.settings.users_file_path.resolve())
-
         # Loading user_code data from users.conf file if exists
         if self._controller.settings.users_file_path.is_file():
+            permission = self._controller.pki.secure_file(self._controller.settings.users_file_path)
+            LOGGER.debug("Loading data from users.conf file (%s)", permission)
             try:
                 path = self._controller.settings.users_file_path
                 with path.open("r", encoding="utf-8") as file:
                     try:
                         users = json.load(file)
                         for user in users:
-                            LOGGER.debug("Loading user_id %s from users.conf", user.get("id"))
+                            LOGGER.debug("Loading user_id %s", user.get("id"))
                             qolsys_user = QolsysUser()
                             qolsys_user.id = user.get("id")
                             qolsys_user.user_code = user.get("user_code")
@@ -1224,10 +1224,6 @@ class QolsysPanel:
         LOGGER.debug("Night Mode Settings Stage: %s", self.NIGHT_SETTINGS_STATE)
         LOGGER.debug("Show Security Sensors: %s", self.SHOW_SECURITY_SENSORS)
         LOGGER.debug("Safety Sensor Quick Exit: %s", self.SAFETY_SENSOR_QUICK_EXIT)
-
-        LOGGER.debug("Users list:")
-        for user in self._users:
-            LOGGER.debug("User: %s", user.id)
 
         LOGGER.debug("*** Plugin Information ***")
         LOGGER.debug("Motion Delay Enabled: %s", self._controller.settings.motion_sensor_delay)

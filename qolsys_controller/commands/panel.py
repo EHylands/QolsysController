@@ -67,7 +67,6 @@ class PanelCommands:
         command = MQTTCommand(self._controller, PanelCommandStrings.AC_STATUS)
         command.append("acStatus", "Connected")
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving ac_status command")
         return response
 
     async def arm(
@@ -169,7 +168,6 @@ class PanelCommands:
         command = MQTTCommand_Panel(self._controller)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving arm command: partition%s", partition_id)
         return response
 
     async def change_master_volume_level(self, volume_level: int) -> dict[str, Any] | None:
@@ -193,7 +191,6 @@ class PanelCommands:
         command = MQTTCommand_Panel(self._controller)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving change_master_volume_level command")
         return response
 
     async def change_doorbell_volume_level(self, volume_level: int) -> dict[str, Any] | None:
@@ -222,7 +219,6 @@ class PanelCommands:
         command = MQTTCommand_Panel(self._controller)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving change_doorbell_volume_level command")
         return response
 
     async def capture_photo(self, request_id: str, directory: str) -> dict[str, Any]:
@@ -249,7 +245,6 @@ class PanelCommands:
         command = MQTTCommand_CameraService(self._controller, CameraServiceTransactionType.CAPTURE_PIC)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving capture_photo command")
         return response
 
     async def delete_photo(self, filename: str) -> dict[str, Any]:
@@ -280,7 +275,6 @@ class PanelCommands:
         command = MQTTCommand_CameraService(self._controller, CameraServiceTransactionType.DELETE_PIC)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving delete_photo command")
         return response
 
     async def photo_exists(self, directory: str, filename: str) -> bool:
@@ -327,7 +321,6 @@ class PanelCommands:
         command.append("directory", resolved.value)
         command.append("photoFrameImageName", filename)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving photo_frame_image_download_request command")
 
         encoded = response.get("photoFrameImageString")
 
@@ -389,7 +382,6 @@ class PanelCommands:
         command = MQTTCommand_Panel(self._controller)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving quick_exit command: partition%s", partition_id)
         return response
 
     async def connect(self) -> dict[str, Any]:
@@ -430,7 +422,6 @@ class PanelCommands:
         command.append("dhcpInfo", json.dumps(dhcpInfo))
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving connect command")
         return response
 
     async def database_remote_insert(self, uri: str, content_values: dict[str, Any]) -> dict[str, Any]:
@@ -440,7 +431,6 @@ class PanelCommands:
         command.append("uri", uri)
         command.append("contentValues", content_values)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving database_insert command")
         return response
 
     async def database_remote_delete(
@@ -455,7 +445,6 @@ class PanelCommands:
         if selection_arguments is not None:
             command.append("selectionArgs", selection_arguments)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving database_delete command")
         return response
 
     async def database_remote_read(
@@ -479,14 +468,12 @@ class PanelCommands:
         if sort_order is not None:
             command.append("sortOrder", sort_order)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving database_read command")
         return response
 
     async def dealer_logo(self) -> dict[str, Any]:
         LOGGER.debug("MQTT Panel Client - Sending dealerLogo command")
         command = MQTTCommand(self._controller, PanelCommandStrings.DEALER_LOGO)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving dealerLogo command")
         return response
 
     async def disarm(self, partition_id: str, user_code: str = "", silent_disarming: bool = False) -> dict[str, Any]:
@@ -546,21 +533,18 @@ class PanelCommands:
         command = MQTTCommand_Panel(self._controller)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving disarm command")
         return response
 
     async def disconnect(self) -> dict[str, Any]:
         LOGGER.debug("MQTT Panel Client - Sending disconnect command")
         command = MQTTCommand(self._controller, PanelCommandStrings.DISCONNECT)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving disconnect command")
         return response
 
     async def pair_status_request(self) -> dict[str, Any]:
         LOGGER.debug("MQTT Panel Client - Sending pair_status_request command")
         command = MQTTCommand(self._controller, PanelCommandStrings.PAIR_STATUS_REQUEST)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving pair_status_request command")
         return response
 
     async def execute_scene(self, scene_id: str) -> dict[str, Any] | None:
@@ -587,7 +571,6 @@ class PanelCommands:
         command = MQTTCommand_Panel(self._controller)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving execute_scene command")
         return response
 
     async def pingevent(self) -> dict[str, Any]:
@@ -609,7 +592,6 @@ class PanelCommands:
         command.append("remote_panel_plugged", 1)
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving pingevent command")
         return response
 
     async def speak(self, text: str) -> dict[str, Any] | None:
@@ -632,14 +614,12 @@ class PanelCommands:
         command = MQTTCommand_Panel(self._controller)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving panel_speak command")
         return response
 
     async def sync_database(self) -> dict[str, Any]:
         LOGGER.debug("MQTT Panel Client - Sending syncdatabase command")
         command = MQTTCommand(self._controller, PanelCommandStrings.SYNC_DATABASE)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving syncdatabase command")
         return response
 
     async def timesync(self) -> dict[str, Any]:
@@ -647,7 +627,6 @@ class PanelCommands:
         command = MQTTCommand(self._controller, PanelCommandStrings.TIMESYNC)
         command.append("startTimestamp", int(time.time()))
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving timeSync command")
         return response
 
     async def trigger_auxilliary(self, partition_id: str, silent: bool) -> dict[str, Any] | None:
@@ -677,7 +656,6 @@ class PanelCommands:
         command = MQTTCommand_Panel(self._controller)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving panel_trigger_auxilliary command")
         return response
 
     async def trigger_police(self, partition_id: str, silent: bool) -> dict[str, Any] | None:
@@ -707,7 +685,6 @@ class PanelCommands:
         command = MQTTCommand_Panel(self._controller)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving panel_trigger_police command")
         return response
 
     async def trigger_fire(self, partition_id: str) -> dict[str, Any] | None:
@@ -737,7 +714,6 @@ class PanelCommands:
         command = MQTTCommand_Panel(self._controller)
         command.append_ipc_request(ipc_request)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving panel_trigger_fire command")
         return response
 
     async def ui_delay(self, partition_id: str, silent_disarming: bool = False) -> dict[str, Any] | None:
@@ -769,5 +745,4 @@ class PanelCommands:
 
         command.append("ipcRequest", ipcRequest)
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - Receiving ui_delay command")
         return response
