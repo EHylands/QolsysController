@@ -2,6 +2,24 @@
 
 <!-- version list -->
 
+## v1.18.0-beta.1 (2026-12-24)
+
+### 🐛 Bug Fixes
+
+- Keep panel database in sync
+  ([`878e3b7`](https://github.com/EHylands/QolsysController/commit/878e3b76209e08c3e4869438290db9da06e89ff8))
+
+### ✨ Features
+
+- Refactor: simplify database reads and error handling
+  ([`8751341`](https://github.com/EHylands/QolsysController/commit/8751341ef84ee4a31c033d6b771d507410b57a82))
+
+### ♻️ Refactoring
+
+- Declare database tables as class attributes
+  ([`ed57fc8`](https://github.com/EHylands/QolsysController/commit/ed57fc826c1fd426d282076c70ce93b80555e791))
+
+
 ## v1.17.0 (2026-12-24)
 
 ### 🐛 Bug Fixes
