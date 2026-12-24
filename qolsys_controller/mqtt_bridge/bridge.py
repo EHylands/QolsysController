@@ -58,8 +58,9 @@ class MqttBridge:
             self._controller.settings.mqtt_bridge_client_username = self._internal_user
             self._controller.settings.mqtt_bridge_client_password = self._internal_password
 
-    async def wait_for_bridge_start(self, timeout: int = 5) -> None:
-        await asyncio.wait_for(self._ready_event.wait(), timeout)
+    async def wait_for_bridge_start(self) -> None:
+        # No timeout: run_bridge either becomes ready or raises
+        await self._ready_event.wait()
 
     async def run_bridge(self) -> None:
         if self._is_running:
@@ -94,8 +95,16 @@ class MqttBridge:
                 # Run MQTT Bridge Client
                 self._client = MqttBridgeClient(self)
                 tg.create_task(self._client.run_bridge_client())
-                await self._client.wait_for_client_start()
-                LOGGER.info("MQTT Bridge - Running")
+                try:
+                    await self._client.wait_for_client_start()
+                    LOGGER.info("MQTT Bridge - Running")
+                except TimeoutError:
+                    # The client keeps retrying: a broker that is down must not stop the controller
+                    LOGGER.warning(
+                        "MQTT Bridge - Broker %s:%s not reachable, retrying in background",
+                        self._controller.settings.mqtt_bridge_hostname,
+                        self._controller.settings.mqtt_bridge_port,
+                    )
                 self._ready_event.set()
 
                 await asyncio.Future()  # Run until cancelled
