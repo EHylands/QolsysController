@@ -55,6 +55,10 @@ def _first_exception(exc: BaseException) -> BaseException:
     return exc
 
 
+class _StopRequested(Exception):
+    """Raised inside the run_forever TaskGroup to end it when stop() is called."""
+
+
 class QolsysController:
     def __init__(self) -> None:
         self._state = QolsysState(self)
@@ -75,6 +79,7 @@ class QolsysController:
         self._zone_id: str = "1"
         self._pairing_server: QolsysPairingServer | None = None
         self._supervisor_task: asyncio.Task[None] | None = None
+        self._stop_requested = asyncio.Event()
         self._shutdown_complete = asyncio.Event()
 
         # MQTT Panel Client
@@ -111,8 +116,12 @@ class QolsysController:
 
     async def run_forever(self, reconnect: bool = True, run_once: bool = False, start_pairing: bool = False) -> None:
         self._shutdown_complete.clear()
+        self._stop_requested.clear()
+
         try:
             async with asyncio.TaskGroup() as tg:
+                stop_task = tg.create_task(self._raise_on_stop(), name="Stop Request")
+
                 # Start MQTT Panel Client Supervisor
                 self._supervisor_task = tg.create_task(
                     self.run_supervised(reconnect=reconnect, start_pairing=start_pairing),
@@ -130,6 +139,7 @@ class QolsysController:
                 LOGGER.info("Qolsys Controller Ready for Operation")
                 if run_once:
                     LOGGER.debug("Qolsys Controller - Exiting after initialization (run_once=True)")
+                    stop_task.cancel()
                     self._supervisor_task.cancel()
                     if bridge_task is not None:
                         bridge_task.cancel()
@@ -137,7 +147,7 @@ class QolsysController:
 
                 await asyncio.Future()  # Run until cancelled or exception
 
-        except* asyncio.CancelledError:
+        except* (_StopRequested, asyncio.CancelledError):
             await self.set_controller_state(ControllerState.SHUTTING_DOWN)
 
         except* Exception as eg:
@@ -164,6 +174,12 @@ class QolsysController:
             finally:
                 self._shutdown_complete.set()
 
+    async def _raise_on_stop(self) -> None:
+        # A TaskGroup ignores a cancelled child and keeps waiting, so cancelling the
+        # supervisor is not enough to end run_forever. A child that raises always is.
+        await self._stop_requested.wait()
+        raise _StopRequested
+
     async def stop(self) -> None:
         if self._supervisor_task is None:
             LOGGER.debug("No Supervisor Task to Stop")
@@ -174,7 +190,7 @@ class QolsysController:
             return
 
         LOGGER.debug("Qolsys Controller - Stopping Operation")
-        self._supervisor_task.cancel()
+        self._stop_requested.set()
         await self._shutdown_complete.wait()
 
     async def config_task(self, start_pairing: bool) -> None:
