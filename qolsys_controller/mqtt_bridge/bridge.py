@@ -92,22 +92,24 @@ class MqttBridge:
                     self._controller._settings._mqtt_bridge_client_username = self._internal_user
                     self._controller._settings._mqtt_bridge_client_password = self._internal_password
 
-                # Run MQTT Bridge Client
-                self._client = MqttBridgeClient(self)
-                tg.create_task(self._client.run_bridge_client())
-                try:
-                    await self._client.wait_for_client_start()
-                    LOGGER.info("MQTT Bridge - Running")
-                except TimeoutError:
-                    # The client keeps retrying: a broker that is down must not stop the controller
-                    LOGGER.warning(
-                        "MQTT Bridge - Broker %s:%s not reachable, retrying in background",
-                        self._controller.settings.mqtt_bridge_hostname,
-                        self._controller.settings.mqtt_bridge_port,
-                    )
-                self._ready_event.set()
+                # Run MQTT Bridge Client in its own group: on shutdown it stops before the
+                # broker, so that it can still publish the offline status
+                async with asyncio.TaskGroup() as client_tg:
+                    self._client = MqttBridgeClient(self)
+                    client_tg.create_task(self._client.run_bridge_client())
+                    try:
+                        await self._client.wait_for_client_start()
+                        LOGGER.info("MQTT Bridge - Running")
+                    except TimeoutError:
+                        # The client keeps retrying: a broker that is down must not stop the controller
+                        LOGGER.warning(
+                            "MQTT Bridge - Broker %s:%s not reachable, retrying in background",
+                            self._controller.settings.mqtt_bridge_hostname,
+                            self._controller.settings.mqtt_bridge_port,
+                        )
+                    self._ready_event.set()
 
-                await asyncio.Future()  # Run until cancelled
+                    await asyncio.Future()  # Run until cancelled
 
         except* asyncio.CancelledError:
             pass
