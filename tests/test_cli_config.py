@@ -18,3 +18,14 @@ def test_pairing_resume(tmp_path: Path, config: dict[str, bool], expected: bool)
     path.write_text(json.dumps({"panel_ip": "10.0.0.2", **config}))
 
     assert load_config(str(path)).pairing_resume is expected
+
+
+def test_bridge_tls_verification(tmp_path: Path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"panel_ip": "10.0.0.2"}))
+    config = load_config(str(path))
+    assert (config.mqtt_bridge_tls_verify, config.mqtt_bridge_tls_ca_file) == (False, "")
+
+    path.write_text(json.dumps({"panel_ip": "10.0.0.2", "mqtt_bridge_tls_verify": True, "mqtt_bridge_tls_ca_file": "ca.pem"}))
+    config = load_config(str(path))
+    assert (config.mqtt_bridge_tls_verify, config.mqtt_bridge_tls_ca_file) == (True, "ca.pem")

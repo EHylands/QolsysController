@@ -116,6 +116,14 @@ Maximum number of simultaneous connections allowed to the MQTT broker.
 ### `mqtt_bridge_tls_enabled`
 Enable TLS for secure MQTT connections.
 
+### `mqtt_bridge_tls_verify`
+Verify the certificate and hostname of an external broker (default: `false`). Recommended with an external broker: without it, another machine on the network could impersonate the broker and read the bridge password.
+
+`mqtt_bridge_hostname` must match a name or IP address in the broker certificate. Ignored with the internal broker.
+
+### `mqtt_bridge_tls_ca_file`
+Path to the CA certificate (PEM) that signed the broker certificate, or to the broker certificate itself if it is self-signed. Leave empty to use the CAs trusted by the system. Only used when `mqtt_bridge_tls_verify` is enabled.
+
 ### Configuration File Example
 ``` json
 {
@@ -134,6 +142,8 @@ Enable TLS for secure MQTT connections.
   
   "mqtt_bridge_enabled": true,
   "mqtt_bridge_tls_enabled": true,
+  "mqtt_bridge_tls_verify": false,
+  "mqtt_bridge_tls_ca_file": "",
   "mqtt_bridge_broker_allowed_users": {},
   "mqtt_bridge_max_connections": 5,
   "mqtt_bridge_root_topic": "qolsys",

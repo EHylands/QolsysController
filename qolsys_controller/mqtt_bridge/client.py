@@ -24,6 +24,7 @@ from qolsys_controller.enum_qolsys import (
 )
 from qolsys_controller.errors import (
     CommandExecutionError,
+    QolsysConfigError,
     QolsysError,
     QolsysMqttError,
     QolsysOperationTimeoutError,
@@ -79,9 +80,25 @@ class MqttBridgeClient:
                 )
 
                 try:
-                    tls_context = ssl.create_default_context()
-                    tls_context.check_hostname = False
-                    tls_context.verify_mode = ssl.CERT_NONE
+                    settings = self._bridge._controller.settings
+                    if (
+                        settings.mqtt_bridge_tls_enabled
+                        and settings.mqtt_bridge_tls_verify
+                        and not settings.mqtt_bridge_broker_enabled  # Uses a self-signed certificate
+                    ):
+                        try:
+                            # Without a CA file, the system CAs are trusted
+                            tls_context = ssl.create_default_context(cafile=settings.mqtt_bridge_tls_ca_file or None)
+                        except OSError as err:
+                            raise QolsysConfigError(
+                                f"Unable to load mqtt_bridge_tls_ca_file {settings.mqtt_bridge_tls_ca_file}: {err}"
+                            ) from err
+                        # Private CAs often lack the extensions required by strict X.509 checks
+                        tls_context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+                    else:
+                        tls_context = ssl.create_default_context()
+                        tls_context.check_hostname = False
+                        tls_context.verify_mode = ssl.CERT_NONE
 
                     async with aiomqtt.Client(
                         username=self._bridge._controller.settings.mqtt_bridge_client_username,
@@ -131,7 +148,7 @@ class MqttBridgeClient:
 
                 except* aiomqtt.MqttError as err:
                     for mqtt_err in err.exceptions:
-                        LOGGER.debug("MQTT Bridge Client - Connection error: %r", mqtt_err)
+                        LOGGER.warning("MQTT Bridge Client - Connection error: %s", mqtt_err)
                     reconnect = True
 
                 except* Exception as err:
