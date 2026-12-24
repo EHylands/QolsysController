@@ -23,6 +23,7 @@ from qolsys_controller.enum_qolsys import (
     QolsysNotification,
 )
 from qolsys_controller.errors import (
+    CommandExecutionError,
     QolsysError,
     QolsysOperationTimeoutError,
     QolsysUserCodeError,
@@ -203,6 +204,8 @@ class MqttBridgeClient:
                 error = "invalid_user_code"
             case QolsysOperationTimeoutError():
                 error = "panel_timeout"
+            case CommandExecutionError():
+                error = "command_refused"
             case _:
                 error = "command_failed"
 
@@ -445,10 +448,17 @@ class MqttBridgeClient:
 
             case "EXECUTE_SCENE":
                 scene_id = await self._require_field(data, "scene_id", "invalid_scene_id")
-                if not scene_id:
+                if scene_id is None:
+                    return
+                if self._bridge._controller.state.scene(str(scene_id)) is None:
+                    LOGGER.error("MQTT Bridge Client - Scene not found for scene_id: %s", scene_id)
+                    await self._handle_error("scene_not_found", data)
                     return
                 await self._bridge._controller.commands.panel.execute_scene(str(scene_id))
                 await self._send_success(data)
+
+            case _:
+                await self._handle_error("invalid_panel_command", data)
 
     async def _handle_partition_command(self, topic_partition_id: str | None, payload: str) -> None:
         # Decode JSON
@@ -529,6 +539,13 @@ class MqttBridgeClient:
                     "error_msg": f"{command} failed: no response from the panel",
                     "command_id": command_id,
                 }
+            case "command_refused":
+                response_dict = {
+                    "success": False,
+                    "error": "command_refused",
+                    "error_msg": f"{command} failed: refused by the panel",
+                    "command_id": command_id,
+                }
             case "command_failed":
                 response_dict = {
                     "success": False,
@@ -548,6 +565,20 @@ class MqttBridgeClient:
                     "success": False,
                     "error": "scene_id_missing",
                     "error_msg": "Execute Scene Command - Invalid scene_id field in payload",
+                    "command_id": command_id,
+                }
+            case "scene_not_found":
+                response_dict = {
+                    "success": False,
+                    "error": "scene_not_found",
+                    "error_msg": f"Execute Scene Command - Scene not found: {data.get('scene_id')}",
+                    "command_id": command_id,
+                }
+            case "invalid_panel_command":
+                response_dict = {
+                    "success": False,
+                    "error": "invalid_panel_command",
+                    "error_msg": f"Panel Command - Invalid command: {command}",
                     "command_id": command_id,
                 }
             case "invalid_partition_id":
