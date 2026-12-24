@@ -55,6 +55,8 @@ class QolsysSettings:
         self._mqtt_bridge_port: int = 1883
         self._mqtt_bridge_hostname: str = ""
         self._mqtt_bridge_tls_enabled: bool = True
+        self._mqtt_bridge_tls_verify: bool = False
+        self._mqtt_bridge_tls_ca_file: str = ""
         self._mqtt_bridge_folder = "mqtt_bridge"
 
         # MQTT BRIDGE CLIENT
@@ -192,6 +194,22 @@ class QolsysSettings:
     @mqtt_bridge_tls_enabled.setter
     def mqtt_bridge_tls_enabled(self, value: bool) -> None:
         self._mqtt_bridge_tls_enabled = value
+
+    @property
+    def mqtt_bridge_tls_verify(self) -> bool:
+        return self._mqtt_bridge_tls_verify
+
+    @mqtt_bridge_tls_verify.setter
+    def mqtt_bridge_tls_verify(self, value: bool) -> None:
+        self._mqtt_bridge_tls_verify = value
+
+    @property
+    def mqtt_bridge_tls_ca_file(self) -> str:
+        return self._mqtt_bridge_tls_ca_file
+
+    @mqtt_bridge_tls_ca_file.setter
+    def mqtt_bridge_tls_ca_file(self, value: str) -> None:
+        self._mqtt_bridge_tls_ca_file = value
 
     @property
     def random_mac(self) -> str:

@@ -41,6 +41,8 @@ class ControllerConfig:
     mqtt_bridge_root_topic: str = "qolsys"
     mqtt_bridge_friendly_name: str = "iq_panel"
     mqtt_bridge_port: int = 8883
+    mqtt_bridge_tls_verify: bool = False
+    mqtt_bridge_tls_ca_file: str = ""
     log_mqtt_messages: bool = False
 
 
@@ -83,6 +85,8 @@ def load_config(path: str) -> ControllerConfig:
             mqtt_bridge_client_username=raw.get("mqtt_bridge_client_username", ""),
             mqtt_bridge_client_password=raw.get("mqtt_bridge_client_password", ""),
             mqtt_bridge_tls_enabled=bool(raw.get("mqtt_bridge_tls_enabled", True)),
+            mqtt_bridge_tls_verify=bool(raw.get("mqtt_bridge_tls_verify", False)),
+            mqtt_bridge_tls_ca_file=raw.get("mqtt_bridge_tls_ca_file", ""),
             mqtt_bridge_broker_enabled=bool(raw.get("mqtt_bridge_broker_enabled", brooker_enabled or False)),
             mqtt_bridge_broker_allowed_users=raw.get("mqtt_bridge_broker_allowed_users", brooker_allowed_users or {}),
             mqtt_bridge_max_connections=int(raw.get("mqtt_bridge_max_connections", 5)),
@@ -118,6 +122,8 @@ class Controller:
         settings.mqtt_bridge_client_username = self.config.mqtt_bridge_client_username
         settings.mqtt_bridge_client_password = self.config.mqtt_bridge_client_password
         settings.mqtt_bridge_tls_enabled = self.config.mqtt_bridge_tls_enabled
+        settings.mqtt_bridge_tls_verify = self.config.mqtt_bridge_tls_verify
+        settings.mqtt_bridge_tls_ca_file = self.config.mqtt_bridge_tls_ca_file
         settings.mqtt_bridge_broker_enabled = self.config.mqtt_bridge_broker_enabled
         settings.mqtt_bridge_broker_allowed_users = self.config.mqtt_bridge_broker_allowed_users
         settings.mqtt_bridge_max_connections = self.config.mqtt_bridge_max_connections
