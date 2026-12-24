@@ -2,6 +2,29 @@
 
 <!-- version list -->
 
+## v1.17.0 (2026-12-24)
+
+### 🐛 Bug Fixes
+
+- Correct panel settings, pairing_resume and bridge reconnect delay
+  ([#143](https://github.com/EHylands/QolsysController/pull/143),
+  [`4340c0e`](https://github.com/EHylands/QolsysController/commit/4340c0e215e552e6a097d56c650645262fe24c76))
+
+- Keep controller running on unexpected panel messages
+  ([#141](https://github.com/EHylands/QolsysController/pull/141),
+  [`c36a709`](https://github.com/EHylands/QolsysController/commit/c36a7092247ab78dd0f72cfb40d2bfd7dbf69bee))
+
+- Stop controller cleanly while reconnecting
+  ([#142](https://github.com/EHylands/QolsysController/pull/142),
+  [`679c26b`](https://github.com/EHylands/QolsysController/commit/679c26b095d06d49cde30c9ec3f6b8adc7232319))
+
+### ✨ Features
+
+- Enforce 0600 permissions on private keys and users.conf
+  ([#140](https://github.com/EHylands/QolsysController/pull/140),
+  [`c7ff2d6`](https://github.com/EHylands/QolsysController/commit/c7ff2d6b3e30d448d8b8ca3f16c1c19662209c34))
+
+
 ## v1.16.0 (2026-12-20)
 
 ### ✨ Features
