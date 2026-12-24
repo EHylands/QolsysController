@@ -6,7 +6,7 @@ class QolsysTableHistory(QolsysTable):
     _table = "history"
     _abort_on_error = False
     _implemented = True
-    _report_new_columns = False
+    _report_new_columns = True
 
     _columns = [
         "_id",
@@ -21,8 +21,8 @@ class QolsysTableHistory(QolsysTable):
         "feature1",
         "feature2",
         "device_id",
-        # "history_bulk_insert",
+        "history_bulk_insert",
         "Partition",
-        # "History_Device_Names_List",
-        # "History Bypass Event",
+        "History_Device_Names_List",
+        "History Bypass Event",
     ]
