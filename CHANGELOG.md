@@ -2,6 +2,68 @@
 
 <!-- version list -->
 
+## v1.18.0 (2026-12-24)
+
+### 🐛 Bug Fixes
+
+- Command-while-disconnected ([#151](https://github.com/EHylands/QolsysController/pull/151),
+  [`7dc121f`](https://github.com/EHylands/QolsysController/commit/7dc121fbfa82beaf8036b8462068ffc4cc2f6ace))
+
+- Keep MQTT bridge running when a command fails
+  ([#148](https://github.com/EHylands/QolsysController/pull/148),
+  [`4191e79`](https://github.com/EHylands/QolsysController/commit/4191e79d3b24afa11e3825f608f0811d796f9d63))
+
+- Keep panel database in sync ([#144](https://github.com/EHylands/QolsysController/pull/144),
+  [`ee0d0db`](https://github.com/EHylands/QolsysController/commit/ee0d0dbf6654e26398e57eceecab56e1c7b43590))
+
+- Keep the controller running when the MQTT broker is down at startup
+  ([#152](https://github.com/EHylands/QolsysController/pull/152),
+  [`df1233a`](https://github.com/EHylands/QolsysController/commit/df1233aafb789466c2bfab8cdc1d49f52a8b0a98))
+
+- Publish devices added after startup on the MQTT bridge
+  ([#150](https://github.com/EHylands/QolsysController/pull/150),
+  [`59ed283`](https://github.com/EHylands/QolsysController/commit/59ed283765e17ccd5e401d94997fb3037fa5136a))
+
+- Publish the offline status before the built-in MQTT broker stops
+  ([#157](https://github.com/EHylands/QolsysController/pull/157),
+  [`830d6f2`](https://github.com/EHylands/QolsysController/commit/830d6f2d306a919e45c4abef27c7e117e39e407e))
+
+- Refactor table class attributes ([#146](https://github.com/EHylands/QolsysController/pull/146),
+  [`8967c46`](https://github.com/EHylands/QolsysController/commit/8967c4649aaf21bd504566393114392cea6a0230))
+
+- Report commands refused by the panel as failures
+  ([#149](https://github.com/EHylands/QolsysController/pull/149),
+  [`5ae9afe`](https://github.com/EHylands/QolsysController/commit/5ae9afe474dccde86eb360b89657993c4d1057bd))
+
+- Sort scenes by number instead of as text
+  ([#156](https://github.com/EHylands/QolsysController/pull/156),
+  [`c3a6562`](https://github.com/EHylands/QolsysController/commit/c3a65621d52ef0de931dfaefb767f21713d81761))
+
+- Sort zones by number instead of as text
+  ([#155](https://github.com/EHylands/QolsysController/pull/155),
+  [`f40bb8c`](https://github.com/EHylands/QolsysController/commit/f40bb8c30352e1fc77081326a31c52554a921537))
+
+### ✨ Features
+
+- Add TLS certificate verification for an external MQTT broker
+  ([#153](https://github.com/EHylands/QolsysController/pull/153),
+  [`7aaa2c3`](https://github.com/EHylands/QolsysController/commit/7aaa2c34352a49f751b8810d11d658ac6ceafff7))
+
+### ♻️ Refactoring
+
+- Database helpers ([#145](https://github.com/EHylands/QolsysController/pull/145),
+  [`6155e6b`](https://github.com/EHylands/QolsysController/commit/6155e6b78992eba7fc2c034688d1ea5248895085))
+
+- Iq2meid parsing ([#147](https://github.com/EHylands/QolsysController/pull/147),
+  [`bbf65cd`](https://github.com/EHylands/QolsysController/commit/bbf65cd088cbb3d4d10de06be9959b48548168d0))
+
+### ✅ Testing
+
+- Fix bridge startup test that failed on slow machines
+  ([#154](https://github.com/EHylands/QolsysController/pull/154),
+  [`9ec8536`](https://github.com/EHylands/QolsysController/commit/9ec8536e49b7e989ecbff77823dfce9ce7ba9b29))
+
+
 ## v1.17.0 (2026-12-24)
 
 ### 🐛 Bug Fixes
