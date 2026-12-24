@@ -54,11 +54,17 @@ jobs:
       - name: MyPy check
         run: mypy .
 
-  # Stage 2 — tests. Only runs if Stage 1 passed.
+  # Stage 2 — tests, on every Python version allowed by requires-python.
+  # Only runs if Stage 1 passed.
   test:
-    name: Pytest
+    name: Pytest (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     needs: lint
+    strategy:
+      # Report every version, even when one fails
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
 
     steps:
       - uses: actions/checkout@v7
@@ -68,7 +74,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
         run: pip install -e ".[dev,bridge]"
@@ -93,7 +99,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## 🧪 Pytest results"
+            echo "## 🧪 Pytest results (Python ${{ matrix.python-version }})"
             echo
             if [ -f pytest-md-report.md ]; then
               cat pytest-md-report.md
