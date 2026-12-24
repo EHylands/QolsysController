@@ -74,7 +74,7 @@ def load_config(path: str) -> ControllerConfig:
             config_dir=raw.get("config_dir", "/var/lib/qolsys-bridge"),
             plugin_ip=raw.get("plugin_ip", ""),
             auto_discover_pki=bool(raw.get("auto_discover_pki", True)),
-            pairing_resume=bool(raw.get("resume_pairing", True)),
+            pairing_resume=bool(raw.get("pairing_resume", True)),
             start_pairing=bool(raw.get("start_pairing", True)),
             check_user_code_on_arm=bool(raw.get("check_user_code_on_arm", False)),
             check_user_code_on_disarm=bool(raw.get("check_user_code_on_disarm", False)),
