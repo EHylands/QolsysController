@@ -8,10 +8,7 @@ from datetime import datetime, timezone
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from qolsys_controller.automation.device import QolsysAutomationDevice
 from qolsys_controller.automation_adc.device import QolsysAutomationDeviceADC
-from qolsys_controller.automation_powerg.device import QolsysAutomationDevicePowerG
-from qolsys_controller.automation_zigbee.device import QolsysAutomationDeviceZigbee
 from qolsys_controller.automation_zwave.device import QolsysAutomationDeviceZwave
 from qolsys_controller.camera_ip import QolsysIpCamera
 from qolsys_controller.errors import QolsysConfigError
@@ -19,7 +16,6 @@ from qolsys_controller.observable import Event
 
 from .database.db import QolsysDB
 from .enum_qolsys import (
-    AutomationDeviceProtocol,
     PartitionAlarmState,
     PartitionAlarmType,
     PartitionQuickExitState,
@@ -27,11 +23,7 @@ from .enum_qolsys import (
     QolsysNotification,
     QolsysPanelType,
 )
-from .partition import QolsysPartition
-from .scene import QolsysScene
 from .users import QolsysUser
-from .weather import QolsysForecast, QolsysWeather
-from .zone import QolsysZone
 
 LOGGER = logging.getLogger(__name__)
 
@@ -42,7 +34,7 @@ if TYPE_CHECKING:
 class QolsysPanel:
     def __init__(self, controller: QolsysController) -> None:
         self._controller = controller
-        self._db = QolsysDB()
+        self._db = QolsysDB(controller)
 
         # Panel settings
         self.settings_panel = [
@@ -405,12 +397,26 @@ class QolsysPanel:
 
     async def load_database(self, database: Any | None) -> None:
         self.db.load_db(database)
-        self._controller.state.sync_partitions_data(self.get_partitions_from_db())
-        self._controller.state.sync_zones_data(self.get_zones_from_db())
-        self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
-        self._controller.state.sync_scenes_data(self.get_scenes_from_db())
-        self._controller.state.sync_weather_data(self.get_weather_from_db())
+        self._controller.state.sync_partitions_data(self.db.get_partitions())
+        self._controller.state.sync_zones_data(self.db.get_zones())
+        self._controller.state.sync_automation_devices_data(self.db.get_automation_devices())
+        self._controller.state.sync_scenes_data(self.db.get_scenes())
+        self._controller.state.sync_weather_data(self.db.get_weather())
         self._controller.state.sync_ip_cameras_data(self.get_ip_camera_list_from_settings())
+
+        # Hide debug logs while the state is rebuilt; warnings and errors still show
+        package_logger = logging.getLogger("qolsys_controller")
+        previous_level = package_logger.level
+        package_logger.setLevel(max(package_logger.getEffectiveLevel(), logging.INFO))
+        try:
+            self._controller.state.sync_partitions_data(self.db.get_partitions())
+            self._controller.state.sync_zones_data(self.db.get_zones())
+            self._controller.state.sync_automation_devices_data(self.db.get_automation_devices())
+            self._controller.state.sync_scenes_data(self.db.get_scenes())
+            self._controller.state.sync_weather_data(self.db.get_weather())
+            self._controller.state.sync_ip_cameras_data(self.get_ip_camera_list_from_settings())
+        finally:
+            package_logger.setLevel(previous_level)
 
         LOGGER.debug("sync_data - update automation devices z-wave devices states")
         for autdev in self._controller.state.automation_devices:
@@ -594,7 +600,7 @@ class QolsysPanel:
     def _on_partition(self, op: str, values: dict[str, Any]) -> None:
         match op:
             case "insert" | "delete":
-                self._controller.state.sync_partitions_data(self.get_partitions_from_db())
+                self._controller.state.sync_partitions_data(self.db.get_partitions())
             case "update":
                 partition = self._controller.state.partition(values.get("partition_id", ""))
                 if partition is not None:
@@ -614,12 +620,12 @@ class QolsysPanel:
             case "update":
                 pass
             case "delete":
-                self._controller.state.sync_partitions_data(self.get_partitions_from_db())
+                self._controller.state.sync_partitions_data(self.db.get_partitions())
 
     def _on_sensor(self, op: str, values: dict[str, Any]) -> None:
         match op:
             case "insert" | "delete":
-                self._controller.state.sync_zones_data(self.get_zones_from_db())
+                self._controller.state.sync_zones_data(self.db.get_zones())
             case "update":
                 zone = self._controller.state.zone(zone_id=values.get("zoneid", ""))
                 if zone is not None:
@@ -641,12 +647,12 @@ class QolsysPanel:
                 if automation_device is not None:
                     automation_device.update_automation_device(values)
             case "insert" | "delete":
-                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
+                self._controller.state.sync_automation_devices_data(self.db.get_automation_devices())
 
     def _on_zwave_node(self, op: str, values: dict[str, Any]) -> None:
         match op:
             case "insert" | "delete":
-                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
+                self._controller.state.sync_automation_devices_data(self.db.get_automation_devices())
             case "update":
                 automation_device = self._controller.state.automation_device(values.get("node_id", ""))
                 if isinstance(automation_device, QolsysAutomationDeviceZwave):
@@ -667,7 +673,7 @@ class QolsysPanel:
     def _on_virtual_device(self, op: str, values: dict[str, Any]) -> None:
         match op:
             case "insert" | "delete":
-                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
+                self._controller.state.sync_automation_devices_data(self.db.get_automation_devices())
             case "update":
                 # Update ADC devices in automation devices list
                 automation_device = self._controller.state.automation_device(values.get("device_id", ""))
@@ -677,7 +683,7 @@ class QolsysPanel:
     def _on_automation_table(self, op: str, values: dict[str, Any]) -> None:
         match op:
             case "insert" | "delete":
-                self._controller.state.sync_automation_devices_data(self.get_automation_devices_from_db())
+                self._controller.state.sync_automation_devices_data(self.db.get_automation_devices())
             case "update":
                 pass
 
@@ -691,7 +697,7 @@ class QolsysPanel:
     def _on_weather(self, op: str, values: dict[str, Any]) -> None:
         match op:
             case "insert" | "update" | "delete":
-                self._controller.state.sync_weather_data(self.get_weather_from_db())
+                self._controller.state.sync_weather_data(self.db.get_weather())
 
     def check_user(self, user_code: str) -> int:
         for user in self._users:
@@ -700,104 +706,6 @@ class QolsysPanel:
 
         # No valid user code found
         return -1
-
-    def get_automation_devices_from_db(self) -> list[QolsysAutomationDevice]:
-        allowed_protocols = [
-            AutomationDeviceProtocol.POWERG,
-            AutomationDeviceProtocol.ZIGBEE,
-            AutomationDeviceProtocol.ZWAVE,
-            AutomationDeviceProtocol.ADC,
-        ]
-
-        automation_devices: list[QolsysAutomationDevice] = []
-        devices_list = self.db.get_automation_devices()
-
-        # Add all device in automation content provider table
-        for device in devices_list:
-            try:
-                protocol = AutomationDeviceProtocol(device.get("protocol", ""))
-            except ValueError:
-                protocol = AutomationDeviceProtocol.UNKNOWN
-
-            new_device: QolsysAutomationDevice | None = None
-
-            match protocol:
-                case AutomationDeviceProtocol.POWERG:
-                    new_device = QolsysAutomationDevicePowerG(self._controller, device)
-
-                case AutomationDeviceProtocol.ZWAVE:
-                    node_id = device.get("virtual_node_id", "")
-                    zwave_node = self.db.get_zwave_device(node_id)
-                    if zwave_node is not None:
-                        new_device = QolsysAutomationDeviceZwave(self._controller, zwave_node, device)
-
-                case AutomationDeviceProtocol.ZIGBEE:
-                    new_device = QolsysAutomationDeviceZigbee(self._controller, device)
-
-                case _:
-                    LOGGER.debug("Unknown protocol for automation device: %s", protocol)
-                    LOGGER.debug(device)
-
-            if new_device is not None and protocol in allowed_protocols:
-                automation_devices.append(new_device)
-
-        # Add other Z-Wave devices that are not in automation content provider
-        if AutomationDeviceProtocol.ZWAVE in allowed_protocols:
-            for zwave_device in self.db.get_zwave_devices():
-                node_type = zwave_device.get("node_type", "")
-
-                if node_type in [
-                    "Energy Clamp",
-                    "Thermometer",
-                    "External Siren",
-                    "Garage Door",
-                    "Repeater",
-                    "Smart Socket",
-                    "Water Valve",
-                ]:
-                    zwave_id = zwave_device.get("node_id", "")
-                    if not zwave_id:
-                        LOGGER.debug("Skipping Z-Wave device with empty node_id")
-                        continue
-
-                    if any(d.virtual_node_id == zwave_id for d in automation_devices):
-                        LOGGER.debug(
-                            "AutDev%s: Z-Wave device with the same virtual_node_id already exists, skipping", zwave_id
-                        )
-                        continue
-
-                    new_zwave_device = QolsysAutomationDeviceZwave(self._controller, zwave_device, {})
-                    new_zwave_device.virtual_node_id = zwave_id
-                    new_zwave_device.device_type = node_type
-                    automation_devices.append(new_zwave_device)
-
-        # Add virtual adc devices
-        if AutomationDeviceProtocol.ADC in allowed_protocols:
-            adc_devices = self.db.get_adc_devices()
-            for adc_device in adc_devices:
-                adc_id = adc_device.get("device_id", "")
-                if not adc_id:
-                    LOGGER.debug("Skipping ADC device with empty device_id")
-                    continue
-
-                if any(d.virtual_node_id == adc_id for d in automation_devices):
-                    LOGGER.debug("AutDev%s: ADC device with the same virtual_node_id already exists, skipping", adc_id)
-                    continue
-
-                new_adc_device = QolsysAutomationDeviceADC(self._controller, adc_device)
-                automation_devices.append(new_adc_device)
-
-        return automation_devices
-
-    def get_scenes_from_db(self) -> list[QolsysScene]:
-        scenes = []
-        scenes_list: list[dict[str, str]] = self.db.get_scenes()
-
-        # Create scenes array
-        for scene_info in scenes_list:
-            scenes.append(QolsysScene(scene_info))
-
-        return scenes
 
     def get_ip_camera_list_from_settings(self) -> list[QolsysIpCamera]:
         cameras: list[QolsysIpCamera] = []
@@ -828,80 +736,6 @@ class QolsysPanel:
             cameras.append(QolsysIpCamera(camera_id, camera_name))
 
         return cameras
-
-    def get_weather_from_db(self) -> QolsysWeather:
-        weather = QolsysWeather()
-        forecast_dic_list: list[dict[str, str]] = self.db.get_weather()
-
-        forecast_obj_list = []
-        for forecast in forecast_dic_list:
-            forecast_obj_list.append(QolsysForecast(forecast))
-
-        # Create weather array
-        weather.update(forecast_obj_list)
-
-        return weather
-
-    def get_zones_from_db(self) -> list[QolsysZone]:
-        zones = []
-        zones_list: list[dict[str, str]] = self.db.get_zones()
-
-        # Create sensors array
-        for zone_info in zones_list:
-            new_zone = QolsysZone(zone_info, self._controller.settings)
-
-            if new_zone.current_capability == "POWERG":
-                powerg_dict = self.db.get_powerg(short_id=new_zone.shortID)
-                if powerg_dict is not None:
-                    new_zone.update_powerg(powerg_dict)
-
-            zones.append(new_zone)
-
-        return zones
-
-    def get_partitions_from_db(self) -> list[QolsysPartition]:
-        partitions = []
-        partition_list: list[dict[str, str]] = self.db.get_partitions()
-
-        # Create partitions array
-        for partition_dict in partition_list:
-            partition_id = partition_dict["partition_id"]
-
-            settings_dict = {
-                "SYSTEM_STATUS": self.db.get_setting_partition("SYSTEM_STATUS", partition_id) or "UNKNOWN",
-                "SYSTEM_STATUS_CHANGED_TIME": self.db.get_setting_partition("SYSTEM_STATUS_CHANGED_TIME", partition_id) or "",
-                "EXIT_SOUNDS": self.db.get_setting_partition("EXIT_SOUNDS", partition_id) or "",
-                "ENTRY_DELAYS": self.db.get_setting_partition("ENTRY_DELAYS", partition_id) or "",
-            }
-
-            alarm_type = []
-            for alarm in self.db.get_alarm_type(partition_id):
-                try:
-                    alarm_type.append(PartitionAlarmType(alarm))
-                except ValueError:
-                    LOGGER.error("PLEASE REPORT: Unknown alarm type: %s", alarm)
-                    alarm_type.append(PartitionAlarmType.EMPTY)
-
-            alarm_state_raw = self.db.get_state_partition("ALARM_STATE", partition_id) or "UNKNOWN"
-            try:
-                alarm_state = PartitionAlarmState(alarm_state_raw)
-            except ValueError:
-                LOGGER.error("Partition%s - unknown ALARM_STATE: %s", partition_id, alarm_state_raw)
-                alarm_state = PartitionAlarmState.UNKNOWN
-
-            quick_exit_state_raw = self.db.get_state_partition("QUICK_EXIT_STATE", partition_id) or "None"
-            try:
-                quick_exit_state = PartitionQuickExitState(quick_exit_state_raw)
-            except ValueError:
-                LOGGER.error("Partition%s - unknown QUICK_EXIT_STATE: %s", partition_id, quick_exit_state_raw)
-                quick_exit_state = PartitionQuickExitState.UNKNOWN
-
-            partition = QolsysPartition(
-                self._controller, partition_dict, settings_dict, alarm_state, alarm_type, quick_exit_state
-            )
-            partitions.append(partition)
-
-        return partitions
 
     def to_event_dict(self) -> dict[str, str]:
         return {

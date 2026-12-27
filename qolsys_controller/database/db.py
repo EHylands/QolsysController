@@ -1,9 +1,28 @@
-import logging  # noqa: INP001
+from __future__ import annotations  # noqa: INP001
+
+import logging
 import sqlite3
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from qolsys_controller.automation.device import QolsysAutomationDevice
+from qolsys_controller.automation_adc.device import QolsysAutomationDeviceADC
+from qolsys_controller.automation_powerg.device import QolsysAutomationDevicePowerG
+from qolsys_controller.automation_zigbee.device import QolsysAutomationDeviceZigbee
+from qolsys_controller.automation_zwave.device import QolsysAutomationDeviceZwave
+from qolsys_controller.enum_qolsys import (
+    AutomationDeviceProtocol,
+    PartitionAlarmState,
+    PartitionAlarmType,
+    PartitionQuickExitState,
+)
+from qolsys_controller.partition import QolsysPartition
+from qolsys_controller.scene import QolsysScene
+from qolsys_controller.weather import QolsysForecast, QolsysWeather
+from qolsys_controller.zone import QolsysZone
 
 from .table import QolsysTable
 from .table_alarmedsensor import QolsysTableAlarmedSensor
+from .table_allsensor import QolsysTableAllSensor
 from .table_automation import QolsysTableAutomation
 from .table_camera_request import QolsysCameraRequest
 from .table_country_locale import QolsysTableCountryLocale
@@ -45,13 +64,18 @@ from .table_zwave_other import QolsysTableZwaveOther
 
 LOGGER = logging.getLogger(__name__)
 
+if TYPE_CHECKING:
+    from qolsys_controller.controller import QolsysController
+
 
 class QolsysDB:
-    def __init__(self) -> None:  # noqa: PLR0915
+    def __init__(self, controller: QolsysController) -> None:  # noqa: PLR0915
+        self._controller = controller
         self._db: sqlite3.Connection = sqlite3.connect(":memory:")
         self._cursor: sqlite3.Cursor = self._db.cursor()
 
         self.table_alarmedsensor = QolsysTableAlarmedSensor(self.db, self.cursor)
+        self.table_all_sensor = QolsysTableAllSensor(self.db, self.cursor)
         self.table_automation = QolsysTableAutomation(self.db, self.cursor)
         self.table_country_locale = QolsysTableCountryLocale(self.db, self.cursor)
         self.table_dashboard_msgs = QolsysTableDashboardMsgs(self.db, self.cursor)
@@ -106,8 +130,93 @@ class QolsysDB:
         columns = [description[0] for description in self.cursor.description]
         return [dict(zip(columns, row, strict=True)) for row in self.cursor.fetchall()]
 
-    def get_automation_devices(self) -> list[dict[str, str]]:
-        return self._fetch_all(f"SELECT * FROM {self.table_automation.table} ORDER BY _id")
+    def get_automation_devices(self) -> list[QolsysAutomationDevice]:
+        allowed_protocols = [
+            AutomationDeviceProtocol.POWERG,
+            AutomationDeviceProtocol.ZIGBEE,
+            AutomationDeviceProtocol.ZWAVE,
+            AutomationDeviceProtocol.ADC,
+        ]
+
+        automation_devices: list[QolsysAutomationDevice] = []
+        devices_list = self._fetch_all(f"SELECT * FROM {self.table_automation.table} ORDER BY _id")
+
+        # Add all device in automation content provider table
+        for device in devices_list:
+            try:
+                protocol = AutomationDeviceProtocol(device.get("protocol", ""))
+            except ValueError:
+                protocol = AutomationDeviceProtocol.UNKNOWN
+
+            new_device: QolsysAutomationDevice | None = None
+
+            match protocol:
+                case AutomationDeviceProtocol.POWERG:
+                    new_device = QolsysAutomationDevicePowerG(self._controller, device)
+
+                case AutomationDeviceProtocol.ZWAVE:
+                    node_id = device.get("virtual_node_id", "")
+                    zwave_node = self.get_zwave_device(node_id)
+                    if zwave_node is not None:
+                        new_device = QolsysAutomationDeviceZwave(self._controller, zwave_node, device)
+
+                case AutomationDeviceProtocol.ZIGBEE:
+                    new_device = QolsysAutomationDeviceZigbee(self._controller, device)
+
+                case _:
+                    LOGGER.debug("Unknown protocol for automation device: %s", protocol)
+                    LOGGER.debug(device)
+
+            if new_device is not None and protocol in allowed_protocols:
+                automation_devices.append(new_device)
+
+        # Add other Z-Wave devices that are not in automation content provider
+        if AutomationDeviceProtocol.ZWAVE in allowed_protocols:
+            for zwave_device in self.get_zwave_devices():
+                node_type = zwave_device.get("node_type", "")
+
+                if node_type in [
+                    "Energy Clamp",
+                    "Thermometer",
+                    "External Siren",
+                    "Garage Door",
+                    "Repeater",
+                    "Smart Socket",
+                    "Water Valve",
+                ]:
+                    zwave_id = zwave_device.get("node_id", "")
+                    if not zwave_id:
+                        LOGGER.debug("Skipping Z-Wave device with empty node_id")
+                        continue
+
+                    if any(d.virtual_node_id == zwave_id for d in automation_devices):
+                        LOGGER.debug(
+                            "AutDev%s: Z-Wave device with the same virtual_node_id already exists, skipping", zwave_id
+                        )
+                        continue
+
+                    new_zwave_device = QolsysAutomationDeviceZwave(self._controller, zwave_device, {})
+                    new_zwave_device.virtual_node_id = zwave_id
+                    new_zwave_device.device_type = node_type
+                    automation_devices.append(new_zwave_device)
+
+        # Add virtual adc devices
+        if AutomationDeviceProtocol.ADC in allowed_protocols:
+            adc_devices = self.get_adc_devices()
+            for adc_device in adc_devices:
+                adc_id = adc_device.get("device_id", "")
+                if not adc_id:
+                    LOGGER.debug("Skipping ADC device with empty device_id")
+                    continue
+
+                if any(d.virtual_node_id == adc_id for d in automation_devices):
+                    LOGGER.debug("AutDev%s: ADC device with the same virtual_node_id already exists, skipping", adc_id)
+                    continue
+
+                new_adc_device = QolsysAutomationDeviceADC(self._controller, adc_device)
+                automation_devices.append(new_adc_device)
+
+        return automation_devices
 
     def get_users(self) -> list[dict[str, str]]:
         return self._fetch_all(f"SELECT * FROM {self.table_user.table} ORDER BY _id")
@@ -118,11 +227,53 @@ class QolsysDB:
     def get_iqremote_settings(self) -> list[dict[str, str]]:
         return self._fetch_all(f"SELECT * FROM {self.table_iqremotesettings.table}")
 
-    def get_scenes(self) -> list[dict[str, str]]:
-        return self._fetch_all(f"SELECT * FROM {self.table_scene.table} ORDER BY scene_id")
+    def get_scenes(self) -> list[QolsysScene]:
+        rows = self._fetch_all(f"SELECT * FROM {self.table_scene.table} ORDER BY scene_id")
+        return [QolsysScene(row) for row in rows]
 
-    def get_partitions(self) -> list[dict[str, str]]:
-        return self._fetch_all(f"SELECT * FROM {self.table_partition.table} ORDER BY partition_id")
+    def get_partitions(self) -> list[QolsysPartition]:
+        partitions = []
+        partition_list = self._fetch_all(f"SELECT * FROM {self.table_partition.table} ORDER BY partition_id")
+
+        # Create partitions array
+        for partition_dict in partition_list:
+            partition_id = partition_dict["partition_id"]
+
+            settings_dict = {
+                "SYSTEM_STATUS": self.get_setting_partition("SYSTEM_STATUS", partition_id) or "UNKNOWN",
+                "SYSTEM_STATUS_CHANGED_TIME": self.get_setting_partition("SYSTEM_STATUS_CHANGED_TIME", partition_id) or "",
+                "EXIT_SOUNDS": self.get_setting_partition("EXIT_SOUNDS", partition_id) or "",
+                "ENTRY_DELAYS": self.get_setting_partition("ENTRY_DELAYS", partition_id) or "",
+            }
+
+            alarm_type = []
+            for alarm in self.get_alarm_type(partition_id):
+                try:
+                    alarm_type.append(PartitionAlarmType(alarm))
+                except ValueError:
+                    LOGGER.error("PLEASE REPORT: Unknown alarm type: %s", alarm)
+                    alarm_type.append(PartitionAlarmType.EMPTY)
+
+            alarm_state_raw = self.get_state_partition("ALARM_STATE", partition_id) or "UNKNOWN"
+            try:
+                alarm_state = PartitionAlarmState(alarm_state_raw)
+            except ValueError:
+                LOGGER.error("Partition%s - unknown ALARM_STATE: %s", partition_id, alarm_state_raw)
+                alarm_state = PartitionAlarmState.UNKNOWN
+
+            quick_exit_state_raw = self.get_state_partition("QUICK_EXIT_STATE", partition_id) or "None"
+            try:
+                quick_exit_state = PartitionQuickExitState(quick_exit_state_raw)
+            except ValueError:
+                LOGGER.error("Partition%s - unknown QUICK_EXIT_STATE: %s", partition_id, quick_exit_state_raw)
+                quick_exit_state = PartitionQuickExitState.UNKNOWN
+
+            partition = QolsysPartition(
+                self._controller, partition_dict, settings_dict, alarm_state, alarm_type, quick_exit_state
+            )
+            partitions.append(partition)
+
+        return partitions
 
     def get_adc_devices(self) -> list[dict[str, str]]:
         return self._fetch_all(f"SELECT * FROM {self.table_virtual_device.table} ORDER BY CAST(device_id AS INTEGER)")
@@ -164,11 +315,23 @@ class QolsysDB:
     def get_dimmers(self) -> list[dict[str, str]]:
         return self._fetch_all(f"SELECT * FROM {self.table_dimmer.table} ORDER BY CAST(node_id AS INTEGER)")
 
-    def get_zones(self) -> list[dict[str, str]]:
-        return self._fetch_all(f"SELECT * FROM {self.table_sensor.table} ORDER BY CAST(zoneid AS INTEGER)")
+    def get_zones(self) -> list[QolsysZone]:
+        rows = self._fetch_all(f"SELECT * FROM {self.table_sensor.table} ORDER BY CAST(zoneid AS INTEGER)")
+        zones = [QolsysZone(row, self._controller.settings) for row in rows]
 
-    def get_weather(self) -> list[dict[str, str]]:
-        return self._fetch_all(f"SELECT * FROM {self.table_weather.table} ORDER BY _id")
+        for zone in zones:
+            if zone.current_capability == "POWERG":
+                powerg_dict = self.get_powerg(short_id=zone.shortID)
+                if powerg_dict is not None:
+                    zone.update_powerg(powerg_dict)
+
+        return zones
+
+    def get_weather(self) -> QolsysWeather:
+        rows = self._fetch_all(f"SELECT * FROM {self.table_weather.table} ORDER BY _id")
+        weather = QolsysWeather()
+        weather.update([QolsysForecast(row) for row in rows])
+        return weather
 
     def get_powerg(self, short_id: str) -> dict[str, str] | None:
         try:

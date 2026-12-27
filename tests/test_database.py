@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -13,30 +14,30 @@ from qolsys_controller.database.db import QolsysDB
 
 @pytest.fixture
 def db() -> QolsysDB:
-    db = QolsysDB()
+    db = QolsysDB(MagicMock())
     for zone_id in ("1", "2"):
         db.table_sensor.insert({"_id": zone_id, "zoneid": zone_id, "sensorname": f"Zone {zone_id}", "sensorstatus": "Closed"})
     return db
 
 
 def statuses(db: QolsysDB) -> dict[str, str]:
-    return {zone["zoneid"]: zone["sensorstatus"] for zone in db.get_zones()}
+    return {zone.zone_id: zone.sensorstatus.value for zone in db.get_zones()}
 
 
 def test_insert_existing_row_updates_received_columns(db: QolsysDB) -> None:
     db.table_sensor.insert({"_id": "1", "sensorstatus": "Open"})
 
-    zone = db.get_zones()[0]
-    assert len(db.get_zones()) == 2
-    assert zone["sensorstatus"] == "Open"
-    assert zone["sensorname"] == "Zone 1"  # not received, so kept
+    zones = db.get_zones()
+    assert len(zones) == 2
+    assert zones[0].sensorstatus.value == "Open"
+    assert zones[0].sensorname == "Zone 1"  # not received, so kept
 
 
 def test_insert_existing_row_without_other_columns_keeps_it(db: QolsysDB, caplog: pytest.LogCaptureFixture) -> None:
     db.table_sensor.insert({"_id": "1"})
 
-    assert statuses(db) == {"1": "Closed", "2": "Closed"}
     assert caplog.text == ""
+    assert statuses(db) == {"1": "Closed", "2": "Closed"}
 
 
 def test_insert_rows_without_id_are_all_kept(db: QolsysDB) -> None:
@@ -118,3 +119,12 @@ def test_column_name_with_spaces(db: QolsysDB) -> None:
 
     db.table_history.update("_id=?", ["1"], {column: "c"})
     assert rows() == [("Door", "c")]
+
+
+async def test_sync_updates_scene_name() -> None:
+    panel = QolsysController().panel
+    uri = panel.db.table_scene.uri
+    for name in ("Night", "Bedtime"):
+        await panel.load_database([{"uri": uri, "resultSet": [{"_id": "1", "scene_id": "1", "name": name}]}])
+
+    assert [scene.name for scene in panel._controller.state.scenes] == ["Bedtime"]

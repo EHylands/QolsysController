@@ -27,7 +27,7 @@ class QolsysScene(QolsysObservable):
 
         # Update name
         if "name" in data:
-            self.sensorname = data.get("name", "")
+            self.name = data.get("name", "")
 
         if "color" in data:
             self.color = data.get("color", "")
