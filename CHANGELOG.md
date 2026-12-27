@@ -2,6 +2,17 @@
 
 <!-- version list -->
 
+## v1.18.1-beta.1 (2026-12-27)
+
+### 🐛 Bug Fixes
+
+- Add the all_sensor table
+  ([`58f3ee7`](https://github.com/EHylands/QolsysController/commit/58f3ee7c7b7d15c8f9e4f2f3119862ff8cb649b8))
+
+- Add the all_sensor table…
+  ([`c5f32f6`](https://github.com/EHylands/QolsysController/commit/c5f32f69c2fee6773f6c26ff0f5d2e1f6934ab10))
+
+
 ## v1.18.0 (2026-12-24)
 
 ### 🐛 Bug Fixes
