@@ -85,6 +85,7 @@ class QolsysPanel:
         # What to do after a live database change, for every known table uri: reaction(operation, values)
         self._reactions: dict[str, Callable[[str, dict[str, Any]], None]] = {
             self.db.table_alarmedsensor.uri: self._on_alarmed_sensor,
+            self.db.table_all_sensor.uri: self._on_no_action,
             self.db.table_automation.uri: self._on_automation,
             self.db.table_country_locale.uri: self._on_no_action,
             self.db.table_dashboard_msgs.uri: self._on_no_action,
@@ -403,20 +404,6 @@ class QolsysPanel:
         self._controller.state.sync_scenes_data(self.db.get_scenes())
         self._controller.state.sync_weather_data(self.db.get_weather())
         self._controller.state.sync_ip_cameras_data(self.get_ip_camera_list_from_settings())
-
-        # Hide debug logs while the state is rebuilt; warnings and errors still show
-        package_logger = logging.getLogger("qolsys_controller")
-        previous_level = package_logger.level
-        package_logger.setLevel(max(package_logger.getEffectiveLevel(), logging.INFO))
-        try:
-            self._controller.state.sync_partitions_data(self.db.get_partitions())
-            self._controller.state.sync_zones_data(self.db.get_zones())
-            self._controller.state.sync_automation_devices_data(self.db.get_automation_devices())
-            self._controller.state.sync_scenes_data(self.db.get_scenes())
-            self._controller.state.sync_weather_data(self.db.get_weather())
-            self._controller.state.sync_ip_cameras_data(self.get_ip_camera_list_from_settings())
-        finally:
-            package_logger.setLevel(previous_level)
 
         LOGGER.debug("sync_data - update automation devices z-wave devices states")
         for autdev in self._controller.state.automation_devices:
