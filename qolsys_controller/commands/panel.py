@@ -422,7 +422,6 @@ class PanelCommands:
         command.append("dhcpInfo", json.dumps(dhcpInfo))
 
         response = await command.send_command()
-        LOGGER.debug("MQTT Panel Client - connect command response: %s", response)
         return response
 
     async def database_remote_insert(self, uri: str, content_values: dict[str, Any]) -> dict[str, Any]:
