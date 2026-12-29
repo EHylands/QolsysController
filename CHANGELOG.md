@@ -2,6 +2,18 @@
 
 <!-- version list -->
 
+## v1.18.1 (2026-12-29)
+
+### 🐛 Bug Fixes
+
+- Add awayinstantinteriormotion and awaystayinstantinteriormotion …
+  ([#161](https://github.com/EHylands/QolsysController/pull/161),
+  [`2aff017`](https://github.com/EHylands/QolsysController/commit/2aff017cb46deba1fb38412472fbaadca4387b7f))
+
+- Fall back to IQ_PANEL_2_PLUS panel type on missing primary_product_type key
+  ([`2429ec0`](https://github.com/EHylands/QolsysController/commit/2429ec097d3533c34027953340d362da03ea80fd))
+
+
 ## v1.18.0 (2026-12-24)
 
 ### 🐛 Bug Fixes
