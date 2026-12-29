@@ -262,6 +262,8 @@ class ZoneSensorGroup(StrEnum):
     AWAY_DELAY_MOTION = "awaydelaymotion"
     AWAY_INSTANT_MOTION = "awayinstantmotion"
     AWAY_INSTANT_FOLLOWER_DELAY = "awayinstantfollowerdelay"
+    AWAY_INSTANT_INTERIOR_MOTION = "awayinstantinteriormotion"
+    AWAY_STAY_INSTANT_INTERIOR_MOTION = "awaystayinstantinteriormotion"
     CO = "co"
     DELAYED_REPORTING_SAFETY_SENSOR = "delayedreportingsafety"
     DELAYER_REPORTING_SAFETY = "delayedreportingsafety"
