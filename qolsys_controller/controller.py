@@ -24,6 +24,7 @@ from .enum_qolsys import (
     VALID_CONTROLLER_TRANSITIONS,
     ControllerState,
     QolsysNotification,
+    QolsysPanelType,
 )
 from .errors import (
     InvalidControllerStateTransitionError,
@@ -462,7 +463,10 @@ class QolsysController:
         LOGGER.debug("MQTT Panel Client - Initializing session")
         response_connect = await self.commands.panel.connect()
         self.panel.imei = response_connect.get("master_imei", "")
-        self.panel.product_type = response_connect.get("primary_product_type", "")
+
+        # Older IQ Panel 2+ firmware (seen on 2.5.2) does not send primary_product_type
+        # Default to IQ_PANEL_2_PLUS if not present in the response.
+        self.panel.product_type = response_connect.get("primary_product_type", QolsysPanelType.IQ_PANEL_2_PLUS)
 
         await self.commands.panel.pingevent()
         await self.commands.panel.pair_status_request()
